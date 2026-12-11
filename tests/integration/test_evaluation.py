@@ -36,16 +36,40 @@ def test_real_benchmark_offline_private_deterministic(monkeypatch, capsys):
     assert json.loads(serialized)["project_version"] == "0.1.0"
 
 
-def test_production_does_not_import_evaluation_or_datasets():
+def test_evaluation_imports_are_confined_to_explicit_phase7_entry_points():
     root = Path("src/ai_security_gateway")
+    agent_module = "ai_security_gateway.agents.evaluation"
+    allowed = {
+        ("main.py", agent_module): {"EvaluationAgent"},
+        ("api/agent_routes.py", agent_module): {
+            "EvaluationAgent",
+            "EvaluationReport",
+            "EvaluationRequest",
+        },
+        ("agents/evaluation.py", "ai_security_gateway.evaluation.benchmark"): {
+            "DEFAULT_DATASETS",
+            "EvaluationAdapter",
+            "run",
+        },
+        ("agents/evaluation.py", "ai_security_gateway.evaluation.dataset"): {
+            "EvaluationError",
+            "Kind",
+            "URLInput",
+            "load_dataset",
+        },
+        ("agents/evaluation.py", "ai_security_gateway.evaluation.metrics"): {"Metrics"},
+    }
     for path in root.rglob("*.py"):
         if "evaluation" in path.parts:
             continue
         source = path.read_text("utf-8")
         tree = ast.parse(source)
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom):
-                assert "evaluation" not in (node.module or "")
+            if isinstance(node, ast.ImportFrom) and "evaluation" in (node.module or ""):
+                location = (path.relative_to(root).as_posix(), node.module)
+                assert {alias.name for alias in node.names} <= allowed.get(location, set()), (
+                    location
+                )
             elif isinstance(node, ast.Import):
                 assert all("evaluation" not in alias.name for alias in node.names)
         assert "datasets/" not in source and "v1.jsonl" not in source

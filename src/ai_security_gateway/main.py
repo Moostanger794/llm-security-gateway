@@ -9,6 +9,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
 from ai_security_gateway import __version__
+from ai_security_gateway.agents.email_security import EmailSecurityAgent
+from ai_security_gateway.agents.evaluation import EvaluationAgent
+from ai_security_gateway.agents.orchestrator import OrchestratorAgent
+from ai_security_gateway.agents.prompt_security import PromptSecurityAgent
+from ai_security_gateway.agents.tool_guardian import ToolGuardianAgent
+from ai_security_gateway.agents.trace_store import TraceStore
+from ai_security_gateway.api.agent_routes import router as agent_router
 from ai_security_gateway.api.body_limit import RequestBodyLimit
 from ai_security_gateway.api.errors import (
     error_response,
@@ -20,6 +27,7 @@ from ai_security_gateway.api.schemas import ErrorResponse
 from ai_security_gateway.core.config import Settings
 from ai_security_gateway.core.logging import configure_logging, logger
 from ai_security_gateway.llm import Classifier, build_classifier
+from ai_security_gateway.llm.provider import RequestBudget
 from ai_security_gateway.orchestration import SecurityOrchestrator
 
 
@@ -29,8 +37,12 @@ def create_app(
     """Build an isolated app; no external services or secrets are required."""
     settings = settings if settings is not None else Settings()
     owned_classifier = classifier
+    agent_classifier = classifier
     if owned_classifier is None and settings.enable_llm_analysis:
         owned_classifier = build_classifier(settings)
+        agent_classifier = build_classifier(
+            settings, RequestBudget(settings.phase7_llm_max_requests)
+        )
     service = SecurityOrchestrator(
         classifier=owned_classifier,
         mode="hybrid" if settings.enable_llm_analysis else "rules",
@@ -43,6 +55,8 @@ def create_app(
         try:
             yield
         finally:
+            if agent_classifier is not None and agent_classifier is not owned_classifier:
+                await run_in_threadpool(agent_classifier.close)
             if owned_classifier is not None:
                 await run_in_threadpool(owned_classifier.close)
             logger.info("application_stopped")
@@ -61,6 +75,15 @@ def create_app(
     )
     app.state.settings = settings
     app.state.orchestrator = service
+    app.state.agent_orchestrator = OrchestratorAgent(
+        PromptSecurityAgent(
+            agent_classifier, mode="hybrid" if settings.enable_llm_analysis else "rules"
+        ),
+        EmailSecurityAgent(),
+        ToolGuardianAgent(),
+    )
+    app.state.agent_traces = TraceStore()
+    app.state.evaluation_agent = EvaluationAgent()
     app.add_exception_handler(HTTPException, http_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_middleware(RequestBodyLimit)
@@ -83,6 +106,8 @@ def create_app(
             response = error_response(request, 500, "Internal server error")
         elapsed_ms = (perf_counter() - started) * 1000
         response.headers["X-Request-ID"] = request.state.request_id
+        if request.url.path == "/agents" or request.url.path.startswith("/agents/"):
+            response.headers["Cache-Control"] = "no-store"
         # Do not log raw paths, query strings, bodies, or headers.
         logger.info(
             "request_completed request_id=%s status=%s processing_time_ms=%.3f",
@@ -93,6 +118,7 @@ def create_app(
         return response
 
     app.include_router(router)
+    app.include_router(agent_router)
     return app
 
 

@@ -188,3 +188,33 @@ New corpus provenance/split hashes prevent accidental edits and group leakage, n
 incorrect labels or developer knowledge. Holdout is developer-visible, not blind.
 Mock tests prove protocol/policy behavior only; neither mocks nor low gateway ASR
 proxy prove resistance of a real downstream agent. Real end-to-end ASR is Phase 8.
+
+## Phase 7 agent and tool boundaries
+
+The tool name, arguments, message text, and claimed identity are untrusted.
+The HTTP layer owns the demo context. Permission grants, recipient and service
+allowlists, and operator confirmation remain on the trusted side. Unknown tools,
+wrong argument sets, out-of-scope targets, and non-allow decisions on free-text
+tool arguments are denied. Exact target allowlists avoid treating paths, URLs,
+aliases, or embedded assertions of authority as permission.
+
+The demo executor snapshots the request and recomputes policy before dispatch.
+An approval is random, session-local, short-lived, and bound to the entire request.
+Atomic consumption prevents two concurrent calls from spending the same approval.
+Source risk and BLOCK decisions retain priority. The per-session invocation cap
+bounds simulated activity. The mock registry has no network or filesystem effects.
+HTTP clients can check proposals and read decisions. Approval and execution exist
+only in trusted Python demo code.
+
+Trace entries contain fixed diagnostic codes, actions, statuses, and latency.
+UUID possession grants access to the redacted trace until eviction or expiry.
+Web clients should treat these IDs as private. The demo has no user identity
+boundary, shared trace store, or cross-session runtime monitoring. Its least
+privilege policy is scoped to fixed demo resource identifiers. It cannot infer
+whether an allowed resource is relevant to an arbitrary natural-language task.
+
+The evaluation route accepts fixed profiles and a kind, runs one job per process
+at a time, and loads only the repository v1 corpus. Reports include sample IDs
+for benchmark errors. Explicit evaluation stays offline regardless of classifier
+settings. Rule blind spots and false positives from the legacy detectors carry
+over to the five-agent path. [Phase 7 scope and examples](multi_agent.md)

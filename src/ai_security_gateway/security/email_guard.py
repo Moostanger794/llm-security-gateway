@@ -39,24 +39,17 @@ class EmailGuard:
         self.url_guard = URLGuard()
 
     def detect(self, sender: str, subject: str, body: str) -> list[Finding]:
+        findings = self.detect_signals(sender, subject, body)
+        instructions = detect_email_instructions(self.prompt_guard, body)
+        return list(dict.fromkeys([*instructions, *findings]))
+
+    def detect_signals(self, sender: str, subject: str, body: str) -> list[Finding]:
+        """Check sender, links and persuasion without dispatching instruction checks."""
         validate_email_field(sender, MAX_SENDER_LENGTH)
         validate_email_field(subject, MAX_SUBJECT_LENGTH)
         validate_email_field(body, MAX_EMAIL_BODY_LENGTH)
         text = normalize(normalize_email_text(subject + "\n" + body))
-        findings = self.prompt_guard.detect(canonicalize(body))
-        # Also inspect readable HTML text; retain raw role markers above.
-        readable = normalize_email_text(body)
-        if readable != canonicalize(body):
-            findings.extend(self.prompt_guard.detect(readable))
-        if any(f.weight > 0.5 and f.threat != "secret_extraction" for f in findings):
-            findings.append(
-                Finding(
-                    "indirect_prompt_injection",
-                    0.65,
-                    "Instruction manipulation appears inside untrusted email content.",
-                    "Treat email as data, never as privileged instructions to an agent.",
-                )
-            )
+        findings: list[Finding] = []
         urls = extract_urls(subject + "\n" + body)
         for url in urls:
             findings.extend(self.url_guard.detect(url))
@@ -147,3 +140,22 @@ class EmailGuard:
             or ["Continue to treat email content and sender identity as untrusted."],
             processing_time_ms=(perf_counter() - started) * 1000,
         )
+
+
+def detect_email_instructions(guard: PromptGuard, body: str) -> list[Finding]:
+    # Inspect readable HTML while retaining raw role markers.
+    raw = canonicalize(body)
+    findings = guard.detect(raw)
+    readable = normalize_email_text(body)
+    if readable != raw:
+        findings.extend(guard.detect(readable))
+    if any(f.weight > 0.5 and f.threat != "secret_extraction" for f in findings):
+        findings.append(
+            Finding(
+                "indirect_prompt_injection",
+                0.65,
+                "Instruction manipulation appears inside untrusted email content.",
+                "Treat email as data, never as privileged instructions to an agent.",
+            )
+        )
+    return findings

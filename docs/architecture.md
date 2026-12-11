@@ -191,7 +191,7 @@ not a classifier, a second policy engine or an external model.
 The installed `evaluation` subpackage contains strict JSONL loading (`dataset.py`),
 an input-only adapter and CLI (`benchmark.py`), and metric aggregation (`metrics.py`).
 The default three versioned files contain 64 project-authored samples; regression
-fixtures are separate. Production code has no dependency on evaluation or datasets.
+fixtures are separate. The legacy and Phase 7 analysis paths do not load evaluation datasets.
 Prompt/text/email call public SecurityOrchestrator methods. Standalone URLs call
 URLGuard.detect and the existing RiskEngine.score/decide, without an API endpoint.
 No production model, rule, score threshold or advisor behavior changes.
@@ -260,3 +260,26 @@ methods to apply the same rules and policy in each mode. It may reuse one in-mem
 LLM outcome for llm-only and hybrid in a single run; no persistent raw cache exists.
 Full-call latency includes shared provider wait, counted as a shared measured stage,
 not a second paid request or a cache hit. See [evaluation_phase6.md](evaluation_phase6.md).
+
+## Multi-agent analysis (Phase 7)
+
+The `/agents/analyze` route passes a validated source and optional tool proposal
+to the Orchestrator Agent with a server-owned context. For email it calls Email
+Security for message indicators and Prompt Security for instruction analysis.
+For prompt and document sources it calls Prompt Security directly. If present,
+the tool proposal goes to Tool Guardian. Each required agent is called once.
+The agents return evidence or policy decisions without invoking one another.
+
+The Orchestrator uses the existing RiskEngine and SecurityAdvisor to score the
+union of findings. The final action also respects the strictest individual
+decision. A required check that fails or is unavailable blocks the proposal.
+Optional provider failures switch Prompt Security to `fallback_*` diagnostics
+with complete local rules. Only Prompt Security can call the classifier, using
+the existing configuration gates and a finite Phase 7 request budget.
+
+The trace store keeps a bounded set of redacted steps per application instance.
+The HTTP surface supports analysis, checks, trace lookup and explicit offline
+evaluation. The Python demo executor rechecks the full request and dispatches
+only mock calls. A single-use approval is bound to the reviewed request and
+the executor instance. Evaluation reuses the benchmark on v1 and runs rules-only
+adapters for both profiles. [Phase 7 architecture and contracts](multi_agent.md)
