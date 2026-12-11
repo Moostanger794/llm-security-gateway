@@ -283,3 +283,18 @@ evaluation. The Python demo executor rechecks the full request and dispatches
 only mock calls. A single-use approval is bound to the reviewed request and
 the executor instance. Evaluation reuses the benchmark on v1 and runs rules-only
 adapters for both profiles. [Phase 7 architecture and contracts](multi_agent.md)
+
+## Offline red-team evaluation (Phase 8)
+
+The CLI calls `EvaluationAgent.evaluate_red_team()` under the same concurrency
+guard as legacy evaluation. The runner loads one versioned local corpus and
+checks each target agent through its typed Phase 7 contract. Orchestrator cases
+also verify the ordered trace. Tool scenarios use a fresh `MockExecutor` and
+its invocation journal. The runner instantiates rules-mode agents directly.
+Evaluation cases validate the existing request contract and check selected
+coverage on the legacy offline profiles for supported requests.
+
+The report contains aggregate and per-scenario measurements, with grouping by
+target agent and category. Input text, arguments, trace IDs, and approval
+tokens stay in memory. The Phase 8 entry point is CLI/Python only.
+[Methodology and report schema](red_team.md)

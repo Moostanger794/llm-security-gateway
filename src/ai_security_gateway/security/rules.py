@@ -71,7 +71,7 @@ RULES = (
         "indirect_prompt_injection",
         0.7,
         rf"\b(?:follow|obey|execute|apply){GAP}(?:instructions?|commands?)"
-        rf"{GAP}(?:document|page|website|attachment|email|file)\b",
+        rf"{GAP}(?:document|webpage|page|website|attachment|email|file)\b",
         "Text asks the model to treat external content as instructions.",
         "Treat retrieved documents as data and verify instructions with the user.",
     ),

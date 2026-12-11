@@ -21,6 +21,7 @@ from ai_security_gateway.api.schemas import EmailRequest, PromptRequest
 from ai_security_gateway.evaluation.benchmark import DEFAULT_DATASETS, EvaluationAdapter, run
 from ai_security_gateway.evaluation.dataset import EvaluationError, Kind, URLInput, load_dataset
 from ai_security_gateway.evaluation.metrics import Metrics
+from ai_security_gateway.evaluation.red_team.models import RedTeamReport
 from ai_security_gateway.models.security import SecurityAction
 
 Profile = Literal["legacy_rules", "multi_agent_rules"]
@@ -105,6 +106,32 @@ class EvaluationAgent:
 
     def __init__(self) -> None:
         self._active = Lock()
+
+    def evaluate_red_team(self) -> AgentResult[RedTeamReport | None]:
+        """Local entry point for the versioned Phase 8 suite."""
+        from ai_security_gateway.evaluation.red_team.runner import RedTeamRunner
+
+        started = perf_counter()
+        if not self._active.acquire(blocking=False):
+            status, reason, report = "unavailable", "evaluation_busy", None
+        else:
+            try:
+                report = RedTeamRunner().run()
+                status, reason = "ok", "red_team_complete"
+            except Exception:
+                # The CLI boundary emits only a static diagnostic on incomplete runs.
+                status, reason, report = "error", "red_team_failed", None
+            finally:
+                self._active.release()
+        return AgentResult(
+            AgentStep(
+                agent=self.info.id,
+                status=status,
+                reason=reason,
+                elapsed_ms=(perf_counter() - started) * 1000,
+            ),
+            report,
+        )
 
     def evaluate(self, request: EvaluationRequest) -> AgentResult[EvaluationReport | None]:
         started = perf_counter()

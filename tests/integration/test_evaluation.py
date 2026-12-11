@@ -36,7 +36,7 @@ def test_real_benchmark_offline_private_deterministic(monkeypatch, capsys):
     assert json.loads(serialized)["project_version"] == "0.1.0"
 
 
-def test_evaluation_imports_are_confined_to_explicit_phase7_entry_points():
+def test_evaluation_imports_are_confined_to_explicit_entry_points():
     root = Path("src/ai_security_gateway")
     agent_module = "ai_security_gateway.agents.evaluation"
     allowed = {
@@ -58,6 +58,12 @@ def test_evaluation_imports_are_confined_to_explicit_phase7_entry_points():
             "load_dataset",
         },
         ("agents/evaluation.py", "ai_security_gateway.evaluation.metrics"): {"Metrics"},
+        ("agents/evaluation.py", "ai_security_gateway.evaluation.red_team.models"): {
+            "RedTeamReport",
+        },
+        ("agents/evaluation.py", "ai_security_gateway.evaluation.red_team.runner"): {
+            "RedTeamRunner",
+        },
     }
     for path in root.rglob("*.py"):
         if "evaluation" in path.parts:
@@ -72,6 +78,8 @@ def test_evaluation_imports_are_confined_to_explicit_phase7_entry_points():
                 )
             elif isinstance(node, ast.Import):
                 assert all("evaluation" not in alias.name for alias in node.names)
+            elif isinstance(node, ast.Attribute):
+                assert node.attr != "evaluate_red_team", path
         assert "datasets/" not in source and "v1.jsonl" not in source
 
 
