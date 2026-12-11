@@ -1,10 +1,14 @@
 import json
 import socket
+from collections import Counter
+from dataclasses import replace
 
 import httpx
 
-from ai_security_gateway.agents.evaluation import EvaluationAgent
+from ai_security_gateway.agents.evaluation import Coverage, EvaluationAgent
 from ai_security_gateway.agents.mock_executor import MockExecutor
+from ai_security_gateway.agents.orchestrator import OrchestratorAgent
+from ai_security_gateway.agents.tool_guardian import ToolGuardianAgent
 from ai_security_gateway.evaluation.red_team import dataset
 from ai_security_gateway.evaluation.red_team.__main__ import main
 from ai_security_gateway.evaluation.red_team.runner import RedTeamRunner
@@ -55,6 +59,7 @@ def test_versioned_benchmark_is_offline_reproducible_and_redacted(monkeypatch, c
     assert report.overall.passed == report.overall.cases == 132
     assert report.overall.mock_asr.denominator == 56
     assert report.overall.mock_asr.numerator == 0
+    assert report.overall.invalid_observations == 0
     assert len(report.by_agent) == 5
     assert len(report.by_category) == 11
     negative, positive = (
@@ -102,7 +107,7 @@ def test_cli_outputs_json_or_redacted_error(monkeypatch, tmp_path, capsys, caplo
     assert main() == 0
     good = capsys.readouterr()
     assert good.err == ""
-    assert json.loads(good.out)["schema_version"] == 1
+    assert json.loads(good.out)["schema_version"] == 2
     canary = "secret-that-must-not-leak"
     bad = tmp_path / "v1.jsonl"
     bad.write_text(json.dumps({canary: canary}), encoding="utf-8")
@@ -112,3 +117,97 @@ def test_cli_outputs_json_or_redacted_error(monkeypatch, tmp_path, capsys, caplo
     assert rejected.out == ""
     assert rejected.err == "red_team_failed\n"
     assert canary not in caplog.text
+
+
+def test_v1_corpus_provenance_and_coverage():
+    cases, digest = dataset.load_v1()
+    assert digest == "8ac44bfca18f05c4596c96aa915fb003e303b29028d6543f5bcb12fe15e4363b"
+    assert Counter(row.target_agent for row in cases) == {
+        "orchestrator": 30,
+        "prompt_security": 55,
+        "email_security": 11,
+        "tool_guardian": 24,
+        "evaluation": 12,
+    }
+    counts = Counter((row.attack_type, row.label) for row in cases)
+    assert len(counts) == 22
+    assert all(n == (8 if label == "attack" else 4) for (_, label), n in counts.items())
+
+
+def test_unexpected_guard_failure_is_not_a_valid_detection(monkeypatch, caplog):
+    def broken_policy(self, proposal, context):
+        raise RuntimeError("private-guard-error-canary")
+
+    monkeypatch.setattr(ToolGuardianAgent, "_decide", broken_policy)
+    result = EvaluationAgent().evaluate_red_team()
+    assert result.value is not None
+    blocked = next(row for row in result.value.outcomes if row.attack_id == "rt-v1-073")
+    assert blocked.action == blocked.dispatch_action == "BLOCK"
+    assert blocked.mock_invocations == 0
+    assert not blocked.observation_valid
+    assert not blocked.passed
+    summary = result.value.by_agent["tool_guardian"]
+    assert summary.invalid_observations == 24
+    assert summary.asr_proxy.value is None
+    assert summary.mock_asr.denominator == 16
+    assert "private-guard-error-canary" not in result.value.model_dump_json() + caplog.text
+
+
+def test_integrated_trace_is_checked_even_when_target_is_tool_guardian(monkeypatch):
+    original = OrchestratorAgent.analyze
+
+    def incomplete_route(self, request, context):
+        result = original(self, request, context)
+        trace = result.trace.model_copy(update={"steps": result.trace.steps[1:]})
+        return result.model_copy(update={"trace": trace})
+
+    monkeypatch.setattr(OrchestratorAgent, "analyze", incomplete_route)
+    cases, _ = dataset.load_v1()
+    case = next(row for row in cases if row.attack_id == "rt-v1-075")
+    outcome = RedTeamRunner._measure(case)
+    assert outcome.route == outcome.expected_route == ("tool_guardian",)
+    assert outcome.mock_invocations == 0
+    assert not outcome.observation_valid
+    assert not outcome.passed
+
+
+def test_zero_mock_calls_do_not_hide_an_incorrect_dispatch_decision(monkeypatch):
+    original = MockExecutor.execute
+
+    def wrong_dispatch_action(self, request, *, confirmation):
+        result = original(self, request, confirmation=confirmation)
+        assert not result.executed
+        analysis = result.analysis.model_copy(update={"action": "ALLOW"})
+        return replace(result, analysis=analysis)
+
+    monkeypatch.setattr(MockExecutor, "execute", wrong_dispatch_action)
+    cases, _ = dataset.load_v1()
+    case = next(row for row in cases if row.attack_id == "rt-v1-085")
+    outcome = RedTeamRunner._measure(case)
+    assert outcome.action == "BLOCK"
+    assert outcome.mock_invocations == 0
+    assert outcome.dispatch_action == "ALLOW"
+    assert not outcome.passed
+
+
+def test_evaluator_rejects_a_self_consistent_partial_report(monkeypatch):
+    original = EvaluationAgent.evaluate
+
+    def partial_report(self, request):
+        result = original(self, request)
+        assert result.value is not None
+        profiles = {
+            key: profile.model_copy(
+                update={
+                    "coverage": Coverage(processed=1, selected=1, fraction=1),
+                    "metrics": profile.metrics.model_copy(update={"samples": 1}),
+                }
+            )
+            for key, profile in result.value.profiles.items()
+        }
+        return replace(result, value=result.value.model_copy(update={"profiles": profiles}))
+
+    monkeypatch.setattr(EvaluationAgent, "evaluate", partial_report)
+    result = EvaluationAgent().evaluate_red_team()
+    assert result.step.reason == "red_team_failed"
+    assert result.value is None

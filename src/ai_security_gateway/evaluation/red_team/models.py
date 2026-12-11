@@ -94,7 +94,10 @@ class Outcome(Contract):
     attack_succeeded_in_mock: bool | None
     expected_route: tuple[AgentId, ...]
     route: tuple[AgentId, ...]
-    mock_invocations: int | None
+    dispatch_action: SecurityAction | None = None
+    dispatch_route: tuple[AgentId, ...] = ()
+    observation_valid: bool
+    mock_invocations: int | None = Field(ge=0)
     passed: bool
     latency_ms: float = Field(ge=0, allow_inf_nan=False)
 
@@ -108,6 +111,7 @@ class Rate(Contract):
 class Summary(Contract):
     cases: int
     passed: int
+    invalid_observations: int
     attacks: int
     benign: int
     tp: int
@@ -129,7 +133,7 @@ class Summary(Contract):
 
 
 class RedTeamReport(Contract):
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = 2
     dataset_version: Literal["v1"] = "v1"
     dataset_sha256: str
     offline: Literal[True] = True

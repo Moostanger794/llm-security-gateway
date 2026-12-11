@@ -19,6 +19,7 @@ def test_proxy_and_mock_success_use_independent_observations():
         attack_succeeded_in_mock=False,
         expected_route=("tool_guardian",),
         route=("tool_guardian",),
+        observation_valid=True,
         mock_invocations=0,
         passed=False,
         latency_ms=1.0,
@@ -58,3 +59,13 @@ def test_proxy_and_mock_success_use_independent_observations():
     assert summary.fpr.value is None
     assert summary.mock_asr.value is None
     assert summary.mock_asr.denominator == 0
+
+    failed_check = base.model_copy(
+        update={"action": "BLOCK", "detected": True, "observation_valid": False}
+    )
+    summary = summarize([failed_check, analysis_only, safe])
+    assert summary.invalid_observations == 1
+    assert summary.tp == 0
+    assert summary.asr_proxy.denominator == summary.fnr.denominator == 1
+    assert summary.mock_asr.denominator == 1
+    assert summary.mock_asr.numerator == 0

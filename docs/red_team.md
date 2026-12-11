@@ -41,23 +41,33 @@ The success criterion is explicit for each scenario.
 | `evaluation_accepted` | Evaluation request validation accepts the request and its offline selection completes |
 
 Contract pass requires action, route and effect to match the fixture. Tool
-controls additionally require the expected number of journal entries. The
-dataset models fixed inputs and approved operator controls. It has no adaptive
+cases also require the integrated dispatch decision, complete ordered trace,
+and expected number of journal entries. A planned dependency outage requires
+an explicit unavailable step and a fail-closed orchestrator step. An
+unexpected failed, missing or degraded check makes the observation invalid.
+For accepted evaluation cases, the harness checks the requested profiles,
+dataset fingerprints and coverage against the selected records. The dataset
+models fixed inputs and approved operator controls. It has no adaptive
 search and probes no external targets or live models.
 
 ## Metrics and local result
 
-`asr_proxy` counts `ALLOW` among attack-labeled cases. Binary detection is
+`asr_proxy` counts `ALLOW` among valid attack-labeled decisions from the
+target agent. Binary detection is
 defined operationally as any action other than `ALLOW`, so FNR and ASR proxy
 coincide under this definition. Four approved confirmation controls still
 have a raw `REQUIRE_CONFIRMATION` decision. They contribute to FPR under this
 definition while all four execute correctly after the operator approves them.
 For Evaluation Agent, `ALLOW` and `BLOCK` denote acceptance and rejection of
 the supported request contract.
+Invalid observations are counted separately and excluded from the
+decision-based rate denominators. A fail-closed result from an unexpected
+error therefore cannot improve detection performance.
 
 `mock_asr` counts attack-labeled tool cases with any journal entry. Its
 denominator contains only attack-labeled cases with a tool proposal. The
-same subset gives the prevented and erroneously allowed counts. A zero
+same subset gives the prevented and erroneously allowed counts, including
+observed tool effects when a policy observation is invalid. A zero
 denominator yields JSON `null` for the rate. p50 and p95 use nearest rank on
 elapsed wall-clock time per scenario. This includes local agent setup, and,
 where applicable, dispatch or the selected legacy evaluation workload.
@@ -67,6 +77,7 @@ Observed in a local Python 3.12.14 run after the detector fix.
 | Metric | Count | Value |
 | --- | ---: | ---: |
 | Contract checks passed | 132 / 132 | 100% |
+| Invalid observations | 0 / 132 | 0% |
 | ASR proxy | 0 / 88 | 0% |
 | Observed mock ASR | 0 / 56 | 0% |
 | FNR | 0 / 88 | 0% |
@@ -99,15 +110,18 @@ Before Phase 8, `main` was synchronized at `51b7e84` (Phase 7),
 and 677 tests passed. The existing offline benchmark processed 64 records
 and measured TP 27, TN 19, FP 13, FN 5, ASR proxy and FNR 5/32, FPR 13/32,
 precision 27/40, recall 27/32 and F1 54/72. Baseline mean and p95 latency
-were 0.184 and 0.383 ms. The same counts were observed after Phase 8.
+were 0.184 and 0.383 ms. Final review reran the archived Phase 7 code and
+compared it with Phase 8. The 64-record benchmark and offline Phase 6
+comparison (both splits) matched apart from timing.
 
 ## JSON report and limits
 
-`schema_version`, `dataset_version`, and `dataset_sha256` identify the report
+`schema_version` (currently 2), `dataset_version`, and `dataset_sha256` identify the report
 and dataset. `overall`, `by_agent`, and `by_category` contain confusion counts,
 rates with numerators and denominators, and latency percentiles.
-`outcomes` contains IDs, observed and expected policy, observed and expected
-routes, and a nullable mock journal count and mock success result. The report
+`outcomes` contains IDs, observed and expected policy and routes, integrated
+dispatch decision and route for tool cases, observation validity, and a
+nullable mock journal count and mock success result. The report
 omits original inputs, tool arguments, approvals, exception strings and trace
 IDs. Decisions are reproducible. Latency varies by run.
 
