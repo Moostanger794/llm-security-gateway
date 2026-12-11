@@ -1,4 +1,4 @@
-# Threat model — Phases 1–6
+# Threat model — AI Security Gateway 1.0.0
 
 ## Assets
 
@@ -234,3 +234,34 @@ real disclosure, instruction following, phishing impact or provider behavior.
 No arbitrary attack routes are exposed. A developer-visible corpus exercises
 selected contracts, and the historical corpus still has known misses.
 [Phase 8 methodology and evidence](red_team.md)
+
+## Dashboard, deployment and CI (Phases 9–10)
+
+The browser, form fields and text from examples are outside the trust boundary.
+Streamlit uses origin and XSRF checks, renders submitted content as data and
+keeps reports, pending reviews and the mock journal in session memory.
+An edit or navigation invalidates a pending review. Session state can outlive
+a page change. Use synthetic data on a trusted host and close the session
+after a demonstration. Anyone with a valid trace ID can retrieve that redacted
+trace during its lifetime. There is no tenant authentication.
+
+Dashboard sends analysis only to a fixed local origin or the Compose backend.
+It refuses redirects and environment proxies, checks RULES support and rejects
+inconsistent traces. The RULES header is a compatibility check, not server
+authentication. A compromised local process or Docker administrator is outside
+the model. The API has byte and field limits but no rate limiting. The UI
+disables telemetry and automatic IP discovery. Opening external documentation,
+GitHub or the default Swagger UI in a browser may load third-party resources.
+
+The Docker context is allowlisted. No host files are mounted. Published
+ports use 127.0.0.1, the services drop capabilities and cannot gain privileges.
+The bridge is not a network egress sandbox. Do not publish these ports on a LAN
+or attach untrusted containers. Use an up-to-date engine and check
+[Docker's localhost publishing caveat for versions before 28](https://docs.docker.com/engine/network/port-publishing/).
+
+CI runs push and pull_request code on hosted runners with contents:read,
+no persisted checkout credentials, no application secrets and bounded job times.
+Actions use verified commit IDs. Review changes to CI, build inputs, dependencies
+and data before merge. Package constraints reduce version drift but do not
+verify every downloaded wheel by hash.
+[GitHub Actions security guidance](https://docs.github.com/en/actions/reference/security/secure-use)

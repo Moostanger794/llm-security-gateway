@@ -1,0 +1,75 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+env:
+  ENABLE_LLM_ANALYSIS: "false"
+  ALLOW_EXTERNAL_LLM: "false"
+  STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+  PYTHONUTF8: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install release dependencies
+        run: |
+          python -m pip install -c constraints.txt -e '.[dev,dashboard]'
+          python -m pip check
+      - name: Ruff
+        run: |
+          python -m ruff check .
+          python -m ruff format --check .
+      - name: Unit, API and integration tests
+        run: python -m pytest -q --ignore=tests/integration/test_dashboard.py
+      - name: Dashboard AppTest
+        run: |
+          python -c "import plotly, streamlit.testing.v1"
+          python -m pytest -q tests/integration/test_dashboard.py
+      - name: Local HTTP and mocked provider smoke tests
+        run: |
+          python scripts/smoke_prompt.py
+          python scripts/smoke_llm.py
+      - name: Offline demos and benchmarks
+        run: |
+          python scripts/kp2_demo.py
+          python scripts/demo_agents.py
+          python scripts/demo_red_team.py
+          python scripts/final_evaluation.py
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and wait for both health checks
+        run: |
+          docker compose config --quiet
+          docker compose up --build --wait --wait-timeout 120
+      - name: Host loopback and Dashboard to FastAPI
+        run: |
+          test "$(docker compose port backend 8000)" = "127.0.0.1:8000"
+          test "$(docker compose port dashboard 8501)" = "127.0.0.1:8501"
+          curl --noproxy '*' -fsS --max-time 10 http://127.0.0.1:8000/health
+          curl --noproxy '*' -fsS --max-time 10 http://127.0.0.1:8501/_stcore/health
+          docker compose exec -T backend python -c 'import os; assert os.getuid() != 0'
+          docker compose exec -T dashboard python scripts/smoke_compose.py
+      - name: Show container state on failure
+        if: failure()
+        run: docker compose ps --all
+      - name: Stop services
+        if: always()
+        run: docker compose down --timeout 20

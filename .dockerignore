@@ -1,0 +1,18 @@
+# Only application sources, fixed corpora and the two read-only dashboard archives.
+**
+!pyproject.toml
+!constraints.txt
+!README.md
+!src/ai_security_gateway/**/*.py
+!.streamlit/config.toml
+!datasets/prompts/v1.jsonl
+!datasets/emails/v1.jsonl
+!datasets/urls/v1.jsonl
+!datasets/indirect_injection/dev.jsonl
+!datasets/indirect_injection/holdout.jsonl
+!datasets/indirect_injection/manifest.json
+!datasets/indirect_injection/BIPIA-LICENSE.txt
+!datasets/red_team/v1.jsonl
+!docs/kp2/evidence/legacy-rules.json
+!docs/kp2/evidence/injection-rules.json
+!scripts/smoke_compose.py

@@ -17,6 +17,7 @@ def offline_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ALLOW_EXTERNAL_LLM", "false")
     monkeypatch.setenv("LLM_API_KEY", "")
     monkeypatch.setenv("LLM_MODEL", "")
+    monkeypatch.delenv("GATEWAY_COMPOSE", raising=False)
     original_connect = socket.socket.connect
     original_connect_ex = socket.socket.connect_ex
     original_lookup = socket.getaddrinfo

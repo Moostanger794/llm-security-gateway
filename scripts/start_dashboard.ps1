@@ -26,7 +26,7 @@ try:
 except DashboardError:
     raise SystemExit(1) from None
 '@
-    foreach ($Name in 'ENABLE_LLM_ANALYSIS', 'ALLOW_EXTERNAL_LLM') {
+    foreach ($Name in 'ENABLE_LLM_ANALYSIS', 'ALLOW_EXTERNAL_LLM', 'GATEWAY_COMPOSE') {
         $PreviousEnv[$Name] = [Environment]::GetEnvironmentVariable($Name, 'Process')
         [Environment]::SetEnvironmentVariable($Name, 'false', 'Process')
     }

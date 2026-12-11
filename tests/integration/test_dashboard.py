@@ -1,3 +1,4 @@
+import json
 import socket
 from types import SimpleNamespace
 
@@ -266,7 +267,16 @@ def test_filtered_evaluation_uses_requested_profile_and_partition(dashboard):
     assert any("Письма" in element.value for element in app.subheader)
 
 
-def test_evaluation_and_fixed_red_team_report(dashboard):
+def test_evaluation_and_fixed_red_team_report(dashboard, monkeypatch):
+    exports = {}
+    download = streamlit.download_button
+
+    def capture(label, data, file_name, mime, *args, **kwargs):
+        assert mime == "application/json"
+        exports[file_name] = json.loads(data)
+        return download(label, data, file_name, mime, *args, **kwargs)
+
+    monkeypatch.setattr(streamlit, "download_button", capture)
     app, observed = dashboard
     navigate(app, "evaluation")
     clicked(app, "Запустить benchmark")
@@ -278,6 +288,7 @@ def test_evaluation_and_fixed_red_team_report(dashboard):
         percent(profile.metrics.f1) for profile in evaluation.profiles.values()
     ]
     assert app.get("download_button")
+    assert exports["benchmark-v1.json"] == evaluation.model_dump(mode="json")
     count = len(observed)
     demo_step(app, 7, "red_team")
     clicked(app, "Запустить проверки Phase 8")
@@ -292,6 +303,7 @@ def test_evaluation_and_fixed_red_team_report(dashboard):
     assert metrics["Mock ASR"] == "0/56 · 0.00%"
     assert len(observed) == count
     assert app.get("download_button")
+    assert exports["red-team-v1.json"] == red.model_dump(mode="json")
     app.selectbox[1].set_value(red.outcomes[-1].attack_id).run()
     assert red.outcomes[-1].attack_id in app.json[0].value
     navigate(app, "overview")

@@ -1,8 +1,37 @@
-# Phase 9 — Security Dashboard
+# Security Dashboard — запуск и демонстрация
 
 Локальная панель команды **le royal monceau gatsby seance** показывает решения
 пяти агентов AI Security Gateway, порядок проверок и результаты офлайн-прогонов.
 Русские подписи в интерфейсе сопровождают исходные коды и пояснения backend.
+
+## Docker Compose
+
+Запускайте из корня проекта с актуальным Docker Engine и Compose v2+ для Linux.
+Для локальной публикации портов рекомендуется Engine 28 или новее
+с учётом [особенностей старых версий](https://docs.docker.com/engine/network/port-publishing/).
+
+```sh
+docker compose up --build
+```
+
+Для проверки из второго терминала выполните
+`docker compose ps` и `docker compose exec -T dashboard python scripts/smoke_compose.py`.
+Когда оба сервиса имеют статус healthy, доступны [панель](http://127.0.0.1:8501)
+и [API](http://127.0.0.1:8000/health). В автоматическом режиме команда
+`docker compose up --build --wait --wait-timeout 120` дожидается обеих проверок.
+Завершайте сеанс командой `docker compose down`.
+
+Compose [ждёт готовности](https://docs.docker.com/compose/how-tos/startup-order/)
+FastAPI по `/health` и заголовку поддержки RULES. Streamlit отвечает на
+`/_stcore/health`. Только в сервисе dashboard переменная `GATEWAY_COMPOSE=1`
+выбирает фиксированный адрес `http://backend:8000` и прослушивание интерфейсов
+контейнера. На хосте оба порта привязаны к 127.0.0.1. Произвольный URL задать
+через UI нельзя. Сборка не копирует .env, ключи и локальные отчёты.
+
+При ошибке запуска проверьте `docker compose logs --tail 30 backend dashboard`,
+свободные порты и статус Docker. Локальный и контейнерный запуски занимают
+одинаковые порты. Перед показом без сети заранее соберите образы и выполните
+`docker compose up --no-build --pull never` в том же каталоге.
 
 ## Запуск в Windows
 
@@ -10,7 +39,7 @@
 
 ~~~powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev,dashboard]"
+.\.venv\Scripts\python.exe -m pip install -c constraints.txt -e ".[dev,dashboard]"
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start_dashboard.ps1
 ~~~
 

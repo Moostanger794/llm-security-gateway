@@ -1,5 +1,6 @@
 import streamlit as st
 
+from ai_security_gateway import __version__
 from ai_security_gateway.dashboard.backend import DashboardError, GatewayClient
 from ai_security_gateway.dashboard.examples import EMAILS, PROMPTS, TOOL_EXAMPLES
 from ai_security_gateway.dashboard.operations import (
@@ -165,7 +166,7 @@ def main() -> None:
     page = sidebar()
     if page != "tool":
         st.session_state.pop("tool-pending", None)
-    st.caption("AI SECURITY GATEWAY  /  PHASE 9")
+    st.caption(f"AI SECURITY GATEWAY  /  v{__version__}")
     st.title("Панель защиты" if page == "overview" else PAGES[page])
     client = GatewayClient()
     if page == "overview":

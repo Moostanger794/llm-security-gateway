@@ -1,4 +1,4 @@
-# Architecture — Phases 1–6
+# Architecture — AI Security Gateway 1.0.0
 
 `create_app(Settings)` constructs a FastAPI instance with its own immutable
 settings. The module-level `app` is the Uvicorn entrypoint. Settings load from
@@ -18,8 +18,8 @@ Run Uvicorn with `--no-access-log` to avoid its raw-URL access logs.
 ## Prompt analysis
 
 `POST /analyze/prompt` uses a strict PromptRequest and the shared SecurityResult
-in `models/security.py`. The health/error contracts and service version remain
-unchanged. The additive `assessment` field makes SAFE/SUSPICIOUS/DANGEROUS explicit.
+in `models/security.py`. Health and OpenAPI report the package version.
+The `assessment` field makes SAFE/SUSPICIOUS/DANGEROUS explicit.
 
 Flow: request logging boundary → bounded ASGI body reader → strict validation →
 SecurityOrchestrator → PromptGuard → text-free Findings → RiskEngine →
@@ -321,3 +321,18 @@ The UI renders returned metrics without recomputing policy scores. JSON exports
 contain existing report models and session state retains results across page
 changes. Archived Phase 5 and Phase 6 metrics come from separate versioned
 reports. [Dashboard operations and experiment limits](dashboard.md)
+
+## Release deployment (Phase 10)
+
+The PowerShell launcher keeps loopback defaults. In Compose, a deployment flag
+selects the fixed `backend:8000` origin and a container-local wildcard listener.
+Both published ports bind to IPv4 loopback on the host. Compose delays Dashboard
+until the API passes the RULES capability health check. The UI also verifies the
+requested route, final trace action and evaluation completion before rendering.
+Each service runs as UID 10001 with a read-only root and ephemeral /tmp.
+The two images share source and versioned datasets. Only Dashboard receives
+the two archived metric reports and Streamlit configuration.
+
+The offline release script checks both v1 adapters against Evaluation Agent,
+runs Phase 6 on both splits, and measures Phase 8 through the existing runner.
+It introduces no HTTP endpoint. [Reproduction and limitations](final_evaluation.md)
