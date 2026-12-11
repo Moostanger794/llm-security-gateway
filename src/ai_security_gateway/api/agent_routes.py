@@ -22,6 +22,7 @@ from ai_security_gateway.agents.prompt_security import PromptSecurityAgent
 from ai_security_gateway.agents.tool_guardian import ToolGuardianAgent
 
 router = APIRouter(prefix="/agents", tags=["agents"])
+AGENT_MODE_HEADER = "X-Agent-Analysis-Mode"
 
 
 class ToolCheckResponse(Contract):
@@ -46,8 +47,11 @@ def list_agents() -> tuple[AgentInfo, ...]:
 
 
 @router.post("/analyze")
-def analyze(payload: AgentRequest, request: Request) -> AgentResponse:
+def analyze(payload: AgentRequest, request: Request, response: Response) -> AgentResponse:
     service: OrchestratorAgent = request.app.state.agent_orchestrator
+    if request.headers.get(AGENT_MODE_HEADER) == "rules":
+        service = request.app.state.rules_agent_orchestrator
+        response.headers[AGENT_MODE_HEADER] = "rules"
     result = service.analyze(payload, DEMO_CONTEXT)
     request.app.state.agent_traces.put(result.trace)
     return result

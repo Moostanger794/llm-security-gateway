@@ -64,22 +64,30 @@ def test_evaluation_imports_are_confined_to_explicit_entry_points():
         ("agents/evaluation.py", "ai_security_gateway.evaluation.red_team.runner"): {
             "RedTeamRunner",
         },
+        ("dashboard/backend.py", agent_module): {"EvaluationRequest"},
+        ("dashboard/reports.py", agent_module): {"EvaluationAgent", "EvaluationRequest"},
+        ("dashboard/reports.py", "ai_security_gateway.evaluation.metrics"): {"Metrics"},
+        ("dashboard/reports.py", "ai_security_gateway.evaluation.red_team.models"): {
+            "RedTeamReport",
+            "Summary",
+        },
     }
     for path in root.rglob("*.py"):
         if "evaluation" in path.parts:
             continue
+        relative = path.relative_to(root).as_posix()
         source = path.read_text("utf-8")
         tree = ast.parse(source)
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and "evaluation" in (node.module or ""):
-                location = (path.relative_to(root).as_posix(), node.module)
+                location = (relative, node.module)
                 assert {alias.name for alias in node.names} <= allowed.get(location, set()), (
                     location
                 )
             elif isinstance(node, ast.Import):
                 assert all("evaluation" not in alias.name for alias in node.names)
             elif isinstance(node, ast.Attribute):
-                assert node.attr != "evaluate_red_team", path
+                assert node.attr != "evaluate_red_team" or relative == "dashboard/reports.py", path
         assert "datasets/" not in source and "v1.jsonl" not in source
 
 

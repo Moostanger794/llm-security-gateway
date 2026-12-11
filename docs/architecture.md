@@ -298,3 +298,26 @@ The report contains aggregate and per-scenario measurements, with grouping by
 target agent and category. Input text, arguments, trace IDs, and approval
 tokens stay in memory. The Phase 8 entry point is CLI/Python only.
 [Methodology and report schema](red_team.md)
+
+## Security Dashboard (Phase 9)
+
+Streamlit runs on 127.0.0.1:8501 and issues typed requests to the existing
+FastAPI service at 127.0.0.1:8000. It uses GET /health for liveness, POST
+/agents/analyze for evidence and the ordered trace, and POST /agents/evaluation
+for the legacy v1 comparison. The gateway advertises support for the RULES
+option in its health headers. The dashboard requires this capability before
+submitting user data. POST /agents/analyze selects a server-side rules-only
+orchestrator when the caller sends the X-Agent-Analysis-Mode header with
+value rules. The default analysis mode for other callers follows server settings.
+
+The Tool Guardian page owns one in-memory MockExecutor per Streamlit session.
+The executor uses the project's DEMO_CONTEXT, mandatory analysis and single-use
+approval mechanism. The UI offers approval for the reviewed proposal and drops
+the pending action on edits or navigation. Approval tokens stay in the local
+button handler. Phase 8 results come from the existing Python Evaluation Agent
+entry point with the fixed corpus. These two paths use no HTTP execution route.
+
+The UI renders returned metrics without recomputing policy scores. JSON exports
+contain existing report models and session state retains results across page
+changes. Archived Phase 5 and Phase 6 metrics come from separate versioned
+reports. [Dashboard operations and experiment limits](dashboard.md)

@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response
 
 from ai_security_gateway import __version__
+from ai_security_gateway.api.agent_routes import AGENT_MODE_HEADER
 from ai_security_gateway.api.schemas import (
     EmailRequest,
     ErrorResponse,
@@ -45,8 +46,9 @@ OrchestratorDependency = Annotated[SecurityOrchestrator, Depends(get_orchestrato
 
 
 @router.get("/health", response_model=HealthResponse, tags=["health"])
-async def health(request: Request) -> HealthResponse:
+async def health(request: Request, response: Response) -> HealthResponse:
     """Process liveness only; does not claim security analysis is available."""
+    response.headers[AGENT_MODE_HEADER] = "rules"  # Supported per-request mode.
     return HealthResponse(service=request.app.state.settings.app_name, version=__version__)
 
 

@@ -26,6 +26,9 @@
 пяти агентов на 132 синтетических сценариях. Решения политики и вызовы
 mock-инструментов измеряются отдельно. Методика, результаты и ограничения
 описаны в [Phase 8](docs/red_team.md).
+**PHASE 9 — Security Dashboard** добавляет восемь разделов Streamlit, включая
+анализ с trace, mock-подтверждения и графики Plotly для двух локальных прогонов.
+Инструкция и сценарий защиты приведены в [документации Dashboard](docs/dashboard.md).
 `/health` проверяет доступность процесса,
 а не качество защиты.
 
@@ -178,6 +181,19 @@ indirect instruction 0.70, indirect context 0.65, общий признак 0.45
 false positives; перефразирование, другие языки, кодирование и замаскированные
 учебные команды — false negatives. Это дополнительный эвристический слой,
 а не абсолютная защита. Подробнее: [модель угроз](docs/threat_model.md).
+
+## Security Dashboard
+
+Для демонстрации в Windows установите дополнительный набор зависимостей и
+запустите API и UI из корня репозитория.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[dev,dashboard]"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start_dashboard.ps1
+~~~
+
+Откройте <http://127.0.0.1:8501>. Скрипт запускает FastAPI на
+127.0.0.1:8000 в режиме RULES. Ключ API для демонстрации не требуется.
 
 ## Проверки
 
