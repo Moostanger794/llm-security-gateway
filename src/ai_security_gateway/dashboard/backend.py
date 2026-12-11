@@ -26,7 +26,34 @@ class GatewayClient:
 
     def evaluate(self, request: EvaluationRequest) -> EvaluationResponse:
         self.health()
-        return self._request("POST", "/agents/evaluation", EvaluationResponse, request)
+        response = self._request("POST", "/agents/evaluation", EvaluationResponse, request)
+        report = response.report
+        if report is None:
+            if (
+                len(response.trace.steps) == 1
+                and response.trace.steps[0].agent == "evaluation"
+                and response.trace.steps[0].status == "ok"
+                and response.trace.steps[0].reason == "no_matching_samples"
+            ):
+                return response
+            raise DashboardError("FastAPI не вернул отчёт benchmark.")
+        expected = (
+            {"legacy_rules", "multi_agent_rules"}
+            if request.profile == "compare"
+            else {request.profile}
+        )
+        if report.kind != request.kind or report.profiles.keys() != expected:
+            raise DashboardError("Отчёт benchmark не соответствует выбранному типу или профилю.")
+        for profile in report.profiles.values():
+            coverage = profile.coverage
+            if (
+                not 0 < coverage.processed == coverage.selected == profile.metrics.samples
+                or coverage.fraction != 1
+                or sum(metrics.samples for metrics in profile.by_kind.values()) != coverage.selected
+                or (request.kind is not None and profile.by_kind.keys() != {request.kind})
+            ):
+                raise DashboardError("Отчёт benchmark содержит неполное покрытие.")
+        return response
 
     def _request[T: BaseModel](
         self,

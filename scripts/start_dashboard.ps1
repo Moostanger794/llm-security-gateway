@@ -64,10 +64,7 @@ except DashboardError:
     }
 
     Write-Host 'AI Security Gateway dashboard: http://127.0.0.1:8501'
-    $ArgsUi = '-m', 'streamlit', 'run', 'src/ai_security_gateway/dashboard/app.py',
-        '--server.address', '127.0.0.1', '--server.port', '8501', '--server.headless', 'true',
-        '--browser.gatherUsageStats', 'false'
-    & $Python @ArgsUi
+    & $Python -m ai_security_gateway.dashboard.launch
     if ($LASTEXITCODE -ne 0) { throw 'Streamlit exited with an error.' }
 } finally {
     if ($Backend -and -not $Backend.HasExited) { Stop-Process -InputObject $Backend }

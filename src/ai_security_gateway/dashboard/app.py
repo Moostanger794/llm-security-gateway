@@ -50,7 +50,7 @@ def sidebar() -> str:
     with st.sidebar:
         st.caption("AI SECURITY GATEWAY")
         st.subheader("Панель защиты")
-        st.badge("OFFLINE · RULES", icon=":material/shield:", color="green")
+        st.badge("OFFLINE · RULES", color="green")
         page = st.radio(
             "Раздел",
             tuple(PAGES),
@@ -80,9 +80,7 @@ def overview(client: GatewayClient) -> None:
     health_col, mode_col, agents_col = st.columns(3)
     try:
         health = client.health()
-        health_col.metric(
-            "FastAPI", "Доступен", delta=f"Версия {health.version}", delta_arrow="off"
-        )
+        health_col.metric("FastAPI", "Доступен", help=f"Версия {health.version}")
     except DashboardError:
         health_col.metric(
             "FastAPI", "Недоступен", help="Ожидается локальный API на 127.0.0.1:8000."
@@ -160,7 +158,7 @@ def team_page() -> None:
 def main() -> None:
     st.set_page_config(
         page_title="AI Security Gateway",
-        page_icon=":material/shield:",
+        page_icon="🛡️",
         layout="wide",
         initial_sidebar_state="expanded",
     )

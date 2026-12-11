@@ -1,3 +1,6 @@
+from dataclasses import dataclass
+from uuid import uuid4
+
 import streamlit as st
 from pydantic import ValidationError
 
@@ -25,6 +28,12 @@ from ai_security_gateway.security.normalization import MAX_PROMPT_LENGTH
 
 SOURCE_TYPES = {"prompt": "Промпт", "document": "Документ", "email": "Письмо"}
 CUSTOM = "Свой ввод"
+
+
+@dataclass(frozen=True)
+class ToolReview:
+    request: AgentRequest
+    button_key: str
 
 
 def load_email(page: str, example: str) -> None:
@@ -178,24 +187,36 @@ def tool_page() -> None:
         st.error("Аргументы выходят за пределы контракта инструмента.")
         return
     executor = session_executor()
-    if st.session_state.get("tool-pending") != request:
+    pending: ToolReview | None = st.session_state.get("tool-pending")
+    if pending is not None and pending.request != request:
         st.session_state.pop("tool-pending", None)
+        pending = None
     if st.button("Проверить и выполнить, если разрешено", type="primary", key="tool-submit"):
         execution = executor.execute(request)
         st.session_state["tool-result"] = (request, execution)
-        if execution.analysis.action == "REQUIRE_CONFIRMATION":
-            st.session_state["tool-pending"] = request
+        if (
+            execution.analysis.action == "REQUIRE_CONFIRMATION"
+            and execution.reason != "mock_session_limit"
+        ):
+            st.session_state["tool-pending"] = ToolReview(
+                request=request, button_key=f"tool-confirm-{uuid4().hex}"
+            )
         else:
             st.session_state.pop("tool-pending", None)
-    if st.session_state.get("tool-pending") == request:
+        # A confirmation is rendered only after submitting the proposal, in a separate run.
+        st.rerun()
+    if pending is not None:
         st.warning("Сверьте инструмент и аргументы выше перед подтверждением mock-действия.")
-        if st.button("Подтвердить mock-действие", key="tool-confirm"):
+        if st.button("Подтвердить mock-действие", key=pending.button_key):
             st.session_state.pop("tool-pending", None)
             # The existing executor binds the single-use approval to this exact request.
-            confirmation = executor.approve(request)
-            execution = executor.execute(request, confirmation=confirmation)
-            st.session_state["tool-result"] = (request, execution)
-            st.rerun()
+            confirmation = executor.approve(pending.request)
+            if confirmation is None:
+                st.error("Заявка больше не доступна для подтверждения. Повторите проверку.")
+            else:
+                execution = executor.execute(pending.request, confirmation=confirmation)
+                st.session_state["tool-result"] = (request, execution)
+                st.rerun()
 
     cached = st.session_state.get("tool-result")
     if cached is not None and cached[0] == request:
