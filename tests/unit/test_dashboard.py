@@ -58,7 +58,7 @@ def test_launcher_keeps_origin_checks_without_network_discovery(monkeypatch, mod
     launch.main()
 
 
-@pytest.mark.parametrize("health_status", [200, 307])
+@pytest.mark.parametrize("health_status", [200, 307, "missing_status"])
 @pytest.mark.parametrize(
     ("mode", "host"), [("0", "127.0.0.1"), ("1", "backend"), ("http://example.test", "127.0.0.1")]
 )
@@ -68,6 +68,12 @@ def test_unverified_backend_cannot_receive_input(monkeypatch, health_status, mod
 
     def handle(request):
         seen.append((request.method, request.url.host, request.url.path))
+        if health_status == "missing_status":
+            return httpx.Response(
+                200,
+                headers={AGENT_MODE_HEADER: "rules"},
+                json={"service": "Test", "version": __version__},
+            )
         return httpx.Response(health_status, headers={"Location": "https://example.test"})
 
     def client(**kwargs):
@@ -103,10 +109,21 @@ def test_client_redacts_upstream_errors(monkeypatch, status):
 
 
 @pytest.mark.parametrize(
-    "defect", ["empty", "wrong_kind", "profiles", "coverage", "breakdown", "trace"]
+    "defect",
+    [
+        "empty",
+        "wrong_kind",
+        "profiles",
+        "coverage",
+        "breakdown",
+        "labels",
+        "trace",
+        "unequal",
+        "different_kinds",
+    ],
 )
 def test_evaluate_rejects_mismatched_http_reports(monkeypatch, defect):
-    request = EvaluationRequest(kind="email")
+    request = EvaluationRequest(kind=None if defect in {"unequal", "different_kinds"} else "email")
     result = EvaluationAgent().evaluate(request)
     assert result.value is not None
     report = result.value.model_dump(mode="json")
@@ -123,8 +140,22 @@ def test_evaluate_rejects_mismatched_http_reports(monkeypatch, defect):
             profile["coverage"]["processed"] -= 1
         case "breakdown":
             profile["by_kind"].clear()
+        case "labels":
+            profile["metrics"]["attacks"] -= 1
+            profile["metrics"]["safe"] += 1
         case "trace":
             steps.clear()
+        case "unequal" | "different_kinds":
+            # Each individual profile has genuine 100% coverage on its own selection.
+            email = EvaluationAgent().evaluate(EvaluationRequest(kind="email")).value
+            report["profiles"]["legacy_rules"] = email.profiles["legacy_rules"].model_dump(
+                mode="json"
+            )
+            if defect == "different_kinds":
+                url = EvaluationAgent().evaluate(EvaluationRequest(kind="url")).value
+                report["profiles"]["multi_agent_rules"] = url.profiles[
+                    "multi_agent_rules"
+                ].model_dump(mode="json")
 
     def handle(outgoing):
         if outgoing.url.path == "/health":

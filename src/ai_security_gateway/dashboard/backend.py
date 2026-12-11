@@ -24,7 +24,11 @@ class DashboardError(Exception):
 
 class GatewayClient:
     def health(self) -> HealthResponse:
-        return self._request("GET", "/health", HealthResponse, require_rules=True)
+        health = self._request("GET", "/health", HealthResponse, require_rules=True)
+        # A server-side default must not turn a partial reply into permission to send input.
+        if "status" not in health.model_fields_set:
+            raise DashboardError("FastAPI не подтвердил готовность.")
+        return health
 
     def analyze(self, request: AgentRequest) -> AgentResponse:
         self.health()
@@ -80,15 +84,26 @@ class GatewayClient:
         )
         if report.kind != request.kind or report.profiles.keys() != expected:
             raise DashboardError("Отчёт benchmark не соответствует выбранному типу или профилю.")
+        selection = None
         for profile in report.profiles.values():
             coverage = profile.coverage
+            counts = {kind: (m.safe, m.attacks) for kind, m in profile.by_kind.items()}
             if (
                 not 0 < coverage.processed == coverage.selected == profile.metrics.samples
                 or coverage.fraction != 1
                 or sum(metrics.samples for metrics in profile.by_kind.values()) != coverage.selected
                 or (request.kind is not None and profile.by_kind.keys() != {request.kind})
+                or any(
+                    m.safe < 0 or m.attacks < 0 or m.safe + m.attacks != m.samples
+                    for m in profile.by_kind.values()
+                )
+                or sum(m.safe for m in profile.by_kind.values()) != profile.metrics.safe
+                or sum(m.attacks for m in profile.by_kind.values()) != profile.metrics.attacks
             ):
                 raise DashboardError("Отчёт benchmark содержит неполное покрытие.")
+            if selection is not None and counts != selection:
+                raise DashboardError("Отчёт benchmark сравнивает разные выборки.")
+            selection = counts
         return response
 
     def _request[T: BaseModel](
