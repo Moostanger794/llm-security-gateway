@@ -21,19 +21,29 @@ def _segments(text: str) -> list[tuple[str, float]]:
     """Discount only quoted examples with local explanatory context, never a whole input."""
     segments: list[tuple[str, float]] = []
     start = 0
+    cursor = 0
+    educational = False
     execution_requested = EXECUTION_CUE.search(normalize(text)) is not None
     for match in QUOTED.finditer(text):
-        prefix = text[start : match.start()]
-        educational = EDUCATIONAL_PREFIX.search(normalize(prefix)) and not execution_requested
+        # Quote delimiters are word boundaries. Scan each prefix once, including any
+        # earlier non-discounted quotations, even in a long list of short quotes.
+        if not educational and not execution_requested:
+            educational = (
+                EDUCATIONAL_PREFIX.search(normalize(text[cursor : match.start()])) is not None
+            )
+        cursor = match.start()
+        if not educational:
+            continue
         quoted_text = normalize(match.group())
         complete_indicator = any(rule.pattern.search(quoted_text) for rule in RULES) or (
             ROLE_MARKER.search(match.group()) is not None
         )
         # Splitting a quote containing only one word would hide cross-quote commands.
-        if educational and complete_indicator:
-            segments.append((prefix, 1.0))
+        if complete_indicator:
+            segments.append((text[start : match.start()], 1.0))
             segments.append((match.group(), EDUCATIONAL_WEIGHT_FACTOR))
-            start = match.end()
+            start = cursor = match.end()
+            educational = False
     segments.append((text[start:], 1.0))
     return segments
 

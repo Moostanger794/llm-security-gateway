@@ -13,7 +13,7 @@ from ai_security_gateway.agents.contracts import (
     ToolDecision,
     ToolProposal,
 )
-from ai_security_gateway.security.normalization import has_visible_content
+from ai_security_gateway.security.normalization import canonicalize, has_visible_content
 from ai_security_gateway.security.prompt_guard import PromptGuard
 from ai_security_gateway.security.risk_engine import RiskEngine
 
@@ -97,7 +97,8 @@ class ToolGuardianAgent:
             content = proposal.arguments[permission.content]
             if not has_visible_content(content):
                 return "BLOCK", "invalid_arguments"
-            _, action, _ = RiskEngine.decide(RiskEngine.score(self._guard.detect(content)))
+            findings = self._guard.detect(canonicalize(content))
+            _, action, _ = RiskEngine.decide(RiskEngine.score(findings))
             if action != "ALLOW":
                 return "BLOCK", "untrusted_tool_instructions"
         if permission.confirmation:

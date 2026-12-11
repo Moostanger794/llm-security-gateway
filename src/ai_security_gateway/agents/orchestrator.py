@@ -19,7 +19,7 @@ from ai_security_gateway.agents.prompt_security import PromptSecurityAgent
 from ai_security_gateway.agents.tool_guardian import PERMISSIONS, ToolGuardianAgent
 from ai_security_gateway.models.security import SecurityAction, SecurityResult
 from ai_security_gateway.orchestration import SecurityOrchestrator
-from ai_security_gateway.security.risk_engine import Finding
+from ai_security_gateway.security.risk_engine import Finding, RiskEngine
 
 ACTION_PRIORITY: tuple[SecurityAction, ...] = ("ALLOW", "SANITIZE", "REQUIRE_CONFIRMATION", "BLOCK")
 
@@ -110,11 +110,16 @@ class OrchestratorAgent:
             decision = ToolDecision.model_validate(result.value)
             if decision.action != step.action or decision.reason != step.reason:
                 return False
-            return decision.action == "BLOCK" or (
-                permission is not None
-                and step.status == "ok"
-                and (not permission.confirmation or decision.action == "REQUIRE_CONFIRMATION")
-            )
+            if decision.action == "BLOCK":
+                return True
+            if permission is None or step.status != "ok":
+                return False
+            if permission.confirmation:
+                return (
+                    decision.action == "REQUIRE_CONFIRMATION"
+                    and step.reason == "sensitive_mock_action"
+                )
+            return decision.action == "ALLOW" and step.reason == "scoped_read"
 
         outcome = self._call(
             ToolGuardianAgent.info.id,
@@ -135,14 +140,24 @@ class OrchestratorAgent:
         agent: AgentId,
         check: Callable[[], AgentResult[tuple[Finding, ...]]] | None,
     ) -> None:
-        result = cls._call(
-            agent,
-            check,
-            lambda outcome: (
-                isinstance(outcome.value, tuple)
-                and all(isinstance(item, Finding) for item in outcome.value)
-            ),
-        )
+        def valid(outcome: AgentResult[tuple[Finding, ...]]) -> bool:
+            step, evidence = outcome.step, outcome.value
+            if not isinstance(evidence, tuple) or not all(isinstance(f, Finding) for f in evidence):
+                return False
+            if step.status in {"error", "unavailable"}:
+                return step.action == "BLOCK"
+            # Only an optional classifier can degrade while preserving a rules decision.
+            if agent == "prompt_security":
+                if step.status == "degraded":
+                    if not step.reason.startswith("fallback_"):
+                        return False
+                elif step.reason not in {"rules", "hybrid"}:
+                    return False
+            elif step.status != "ok" or step.reason != "email_signals_checked":
+                return False
+            return step.action == RiskEngine.decide(RiskEngine.score(evidence))[1]
+
+        result = cls._call(agent, check, valid)
         if isinstance(result, AgentResult):
             steps.append(result.step)
             findings.extend(result.value)
