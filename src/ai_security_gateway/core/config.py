@@ -8,7 +8,11 @@ class Settings(BaseSettings):
     """Environment variables override an optional .env in the working directory."""
 
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore", frozen=True
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        frozen=True,
+        hide_input_in_errors=True,
     )
 
     app_name: str = Field(default="AI Security Gateway", min_length=1, max_length=100)

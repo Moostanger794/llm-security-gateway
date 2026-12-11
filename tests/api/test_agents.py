@@ -2,7 +2,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from ai_security_gateway.agents import evaluation
+from ai_security_gateway.agents import evaluation, trace_store
 from ai_security_gateway.core.config import Settings
 from ai_security_gateway.llm import provider
 from ai_security_gateway.main import create_app
@@ -40,6 +40,32 @@ def test_list_agents_and_redacted_trace(client, caplog):
     assert client.get("/agents/traces/" + "f" * 32).status_code == 404
     with TestClient(create_app(Settings(_env_file=None))) as another_app:
         assert another_app.get("/agents/traces/" + trace["run_id"]).status_code == 404
+
+
+def test_trace_capacity_expiry_and_cache_policy(client, app, monkeypatch):
+    now = 100.0
+    monkeypatch.setattr(trace_store, "monotonic", lambda: now)
+    app.state.agent_traces = trace_store.TraceStore(capacity=1, ttl_seconds=5)
+    ids = []
+    for _ in range(2):
+        response = client.post("/agents/analyze", json={"source": {"kind": "prompt", "text": "OK"}})
+        assert response.headers["cache-control"] == "no-store"
+        ids.append(response.json()["trace"]["run_id"])
+    assert ids[0] != ids[1]
+    assert client.get("/agents/traces/" + ids[0]).status_code == 404
+    assert client.get("/agents/traces/" + ids[1]).status_code == 200
+    now += 5
+    expired = client.get("/agents/traces/" + ids[1])
+    assert expired.status_code == 404 and expired.headers["cache-control"] == "no-store"
+
+
+def test_busy_evaluation_does_not_block_regular_analysis(client, app):
+    with app.state.evaluation_agent._active:
+        busy = client.post("/agents/evaluation", json={})
+        assert busy.status_code == 409 and busy.json()["report"] is None
+        assert busy.json()["trace"]["steps"][0]["reason"] == "evaluation_busy"
+        ordinary = client.post("/agents/analyze", json={"source": {"kind": "prompt", "text": "OK"}})
+        assert ordinary.status_code == 200 and ordinary.json()["action"] == "ALLOW"
 
 
 @pytest.mark.parametrize(

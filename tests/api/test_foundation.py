@@ -1,3 +1,5 @@
+import tomllib
+from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -5,11 +7,21 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
 
+from ai_security_gateway import __version__
+
 
 def test_health(client: TestClient) -> None:
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "AI Security Gateway", "version": "0.1.0"}
+    project = tomllib.loads(Path("pyproject.toml").read_text("utf-8"))["project"]
+    assert (
+        project["version"] == __version__ == client.get("/openapi.json").json()["info"]["version"]
+    )
+    assert response.json() == {
+        "status": "ok",
+        "service": "AI Security Gateway",
+        "version": __version__,
+    }
     assert UUID(response.headers["X-Request-ID"]).version == 4
     assert response.headers["content-type"] == "application/json"
 

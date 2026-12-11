@@ -47,6 +47,13 @@ def test_settings_immutable() -> None:
         settings.app_name = "changed"
 
 
+def test_invalid_configuration_does_not_echo_misplaced_secret() -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None, llm_model="private configuration marker")
+    assert "private configuration marker" not in str(error.value)
+    assert "llm_model" in str(error.value)
+
+
 def test_response_models_reject_wrong_types_and_extra_fields() -> None:
     with pytest.raises(ValidationError):
         HealthResponse(service=123, version="0.1.0")

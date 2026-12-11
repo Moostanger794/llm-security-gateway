@@ -4,6 +4,7 @@ import re
 import socket
 from pathlib import Path
 
+from ai_security_gateway import __version__
 from ai_security_gateway.evaluation.benchmark import DEFAULT_DATASETS, run, serialize, summary
 from ai_security_gateway.evaluation.dataset import load_dataset
 
@@ -27,13 +28,13 @@ def test_real_benchmark_offline_private_deterministic(monkeypatch, capsys):
     serialized = serialize(report)
     readable = summary(report)
     assert report["datasets"][0]["sha256"] in readable
-    assert "repeats" in readable and "0.1.0" in readable
+    assert "repeats" in readable and __version__ in readable
     logs = capsys.readouterr()
     for record in dataset.records:
         for raw in record.input.model_dump().values():
             assert raw not in serialized + readable + logs.out + logs.err
     assert "synthetic-only" not in serialized
-    assert json.loads(serialized)["project_version"] == "0.1.0"
+    assert json.loads(serialized)["project_version"] == __version__
 
 
 def test_evaluation_imports_are_confined_to_explicit_entry_points():
