@@ -22,3 +22,4 @@ class Settings(BaseSettings):
     llm_max_retries: int = Field(default=0, ge=0, le=3)
     llm_max_input_chars: int = Field(default=12000, ge=1, le=120000)
     llm_max_output_tokens: int = Field(default=512, ge=64, le=4096)
+    phase7_llm_max_requests: int = Field(default=20, ge=1, le=100)

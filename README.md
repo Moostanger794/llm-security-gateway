@@ -15,11 +15,13 @@
 **PHASE 3 — Email Security**, **PHASE 4 — Orchestration**: FastAPI, конфигурация,
 безопасное логирование, локальные PromptGuard, EmailGuard и URLGuard,
 единый SecurityOrchestrator и SecurityAdvisor.
-По умолчанию работают локальные правила без API keys. Agent security и
-база данных не реализованы. **PHASE 5 — Evaluation** добавляет локальный benchmark.
+По умолчанию работают локальные правила без API keys. База данных отсутствует.
+**PHASE 5 — Evaluation** добавляет локальный benchmark.
 **PHASE 6 — LLM Integration** добавляет opt-in классификатор OpenAI Responses,
 явный fallback и отдельное сравнение rules / llm-only / hybrid на indirect injection.
 Интеграция проверена offline через mocks; качество реальной модели ещё не измерено.
+**PHASE 7 — Multi-Agent Security** добавляет пять модулей, маршрутизацию проверок,
+отдельный API, trace и демонстрационный executor с контролем разрешений.
 `/health` проверяет доступность процесса,
 а не качество защиты.
 
@@ -80,6 +82,7 @@ python3 -m venv .venv
 | `ENABLE_LLM_ANALYSIS` | `false` | Запрос hybrid-анализа вместо rules |
 | `ALLOW_EXTERNAL_LLM` | `false` | Явное согласие оператора на внешнюю передачу |
 | `LLM_MODEL` / `LLM_API_KEY` | пусто | Модель и отдельный API-ключ оператора |
+| `PHASE7_LLM_MAX_REQUESTS` | `20` | Бюджет попыток отправки для Phase 7 на процесс, включая повторы |
 
 Некорректные значения известных настроек вызывают понятную ошибку Pydantic
 при запуске. Неизвестные поля `.env` игнорируются.
@@ -293,6 +296,24 @@ training с примерами команд и отрицания могут д�
 Ни sender, ни subject/body, ни URL/credentials/query strings не попадают в логи
 приложения или explanations. Для Uvicorn используйте `--no-access-log`.
 
+## Мультиагентная система (Phase 7)
+
+`GET /agents` возвращает каталог. `POST /agents/analyze` принимает источник
+(`prompt`, `document` или `email`) и опциональный `proposed_tool`.
+`POST /agents/tools/check` проверяет инструмент по серверной политике.
+`GET /agents/traces/{run_id}` возвращает диагностические шаги по ID запуска.
+`POST /agents/evaluation` запускает отдельный локальный прогон v1.
+Существующие `/health` и `/analyze/*` сохраняют свои контракты.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/demo_agents.py
+```
+
+Скрипт показывает блокировку при угрозах и вызов чувствительного mock-инструмента
+после одноразового подтверждения. Он запускается на локальных правилах. Примеры
+запросов, аргументы шести инструментов, ограничения и распределение модулей
+описаны в [документации Phase 7](docs/multi_agent.md).
+
 ## Структура
 
 ```text
@@ -301,9 +322,11 @@ src/ai_security_gateway/
   main.py                 # create_app, lifespan, request middleware
   api/
     routes.py             # GET /health; POST /analyze/{prompt,email,text}
+    agent_routes.py       # каталог, проверки, trace и offline evaluation
     schemas.py            # HTTP requests/responses
     body_limit.py         # bounded request body before JSON parsing
     errors.py             # HTTP/validation errors
+  agents/                 # пять агентов, контракты и mock executor
   orchestration/          # SecurityOrchestrator, SecurityAdvisor
   models/security.py      # общая SecurityResult
   security/               # PromptGuard, EmailGuard, URLGuard, normalization, rules, RiskEngine
@@ -318,9 +341,11 @@ tests/
   fixtures/prompts.json    # небольшая локальная выборка
   fixtures/emails.json     # safe/suspicious email cases
 scripts/smoke_prompt.py    # реальные HTTP smoke tests
+scripts/demo_agents.py     # локальное демо Phase 7
 docs/
   architecture.md
   threat_model.md
+  multi_agent.md
 .env.example
 .gitignore
 pyproject.toml
@@ -331,11 +356,11 @@ README.md
 Используется стандартный src-layout с устанавливаемым пакетом
 `ai_security_gateway`. Подробности: [архитектура](docs/architecture.md),
 [модель угроз](docs/threat_model.md). Phase 6 добавляет `llm/`, per-call диагностику
-и отдельный evaluation corpus; следующие этапы не реализованы.
+и отдельный evaluation corpus. Phase 7 добавляет пакет `agents/`.
 
 ## Orchestration and generic text (Phase 4)
 
-All analysis HTTP routes now use `SecurityOrchestrator`. Python callers can use
+The legacy `/analyze/*` HTTP routes use `SecurityOrchestrator`. Python callers can use
 this same service without FastAPI, network access or credentials:
 
 ```python
