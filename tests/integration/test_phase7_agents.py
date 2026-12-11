@@ -2,11 +2,15 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from ai_security_gateway.agents import mock_executor
 from ai_security_gateway.agents.contracts import (
     DEMO_CONTEXT,
     AgentRequest,
+    AgentResult,
+    AgentStep,
     EmailSource,
     TextSource,
+    ToolDecision,
     ToolProposal,
 )
 from ai_security_gateway.agents.email_security import EmailSecurityAgent
@@ -128,6 +132,98 @@ def test_confirmation_does_not_override_source_decision(orchestrator, monkeypatc
     assert result.analysis.security.action == "REQUIRE_CONFIRMATION"
     assert not result.executed and executor.calls == ()
     assert executor.approve(request) is None
+
+
+def test_confirmation_fingerprint_preserves_original_unicode():
+    composed = send(body="Notes café")
+    decomposed = send(body="Notes cafe\u0301")
+    assert mock_executor._digest(composed) != mock_executor._digest(decomposed)
+
+
+def test_expired_confirmation_cannot_dispatch(orchestrator, monkeypatch):
+    now = 100.0
+    monkeypatch.setattr(mock_executor, "monotonic", lambda: now)
+    executor = MockExecutor(orchestrator, DEMO_CONTEXT)
+    request = send()
+    token = executor.approve(request)
+    assert token
+    now += 60
+    assert not executor.execute(request, confirmation=token).executed
+    assert executor.calls == ()
+
+
+@pytest.mark.parametrize(
+    ("status", "step_action", "tool_action", "proposal"),
+    [
+        ("error", "ALLOW", "ALLOW", read()),
+        ("ok", "BLOCK", "ALLOW", read()),
+        ("ok", "ALLOW", "ALLOW", send().proposed_tool),
+        ("ok", "ALLOW", "ALLOW", ToolProposal(tool="unknown", arguments={})),
+    ],
+)
+def test_inconsistent_guardian_output_fails_closed(
+    orchestrator, monkeypatch, status, step_action, tool_action, proposal
+):
+    monkeypatch.setattr(
+        orchestrator._tools,
+        "check",
+        lambda *_: AgentResult(
+            AgentStep(
+                agent="tool_guardian",
+                status=status,
+                action=step_action,
+                reason="scoped_read",
+                elapsed_ms=0,
+            ),
+            ToolDecision(action=tool_action, reason="scoped_read"),
+        ),
+    )
+    check = orchestrator.check_tool(proposal, DEMO_CONTEXT)
+    assert check.value.action == check.step.action == "BLOCK"
+    executor = MockExecutor(orchestrator, DEMO_CONTEXT)
+    request = AgentRequest(
+        source=TextSource(kind="document", text="Review the document."), proposed_tool=proposal
+    )
+    result = executor.execute(request)
+    assert result.analysis.action == "BLOCK"
+    assert not result.executed and executor.calls == ()
+
+
+def test_malformed_detector_output_becomes_a_redacted_failure(orchestrator, monkeypatch):
+    def malformed(source):
+        return AgentResult(PromptSecurityAgent().analyze(source).step, None)
+
+    monkeypatch.setattr(orchestrator._prompt, "analyze", malformed)
+    request = AgentRequest(
+        source=TextSource(kind="document", text="Review the document."), proposed_tool=read()
+    )
+    result = orchestrator.analyze(request, DEMO_CONTEXT)
+    assert result.action == "BLOCK"
+    assert result.security is None
+    assert result.trace.steps[0].reason == "invalid_agent_result"
+
+
+def test_invalid_agent_diagnostic_is_redacted_before_return(orchestrator, monkeypatch):
+    monkeypatch.setattr(
+        orchestrator._prompt,
+        "analyze",
+        lambda source: AgentResult(
+            AgentStep.model_construct(
+                agent="prompt_security",
+                status="ok",
+                action="ALLOW",
+                elapsed_ms=0,
+                reason=source.text,
+            ),
+            (),
+        ),
+    )
+    request = AgentRequest(
+        source=TextSource(kind="document", text="private-diagnostic-marker"),
+    )
+    result = orchestrator.analyze(request, DEMO_CONTEXT)
+    assert result.action == "BLOCK"
+    assert "private-diagnostic-marker" not in result.model_dump_json()
 
 
 def test_mock_session_caps_invocations_and_denies_an_unknown_tool(orchestrator):

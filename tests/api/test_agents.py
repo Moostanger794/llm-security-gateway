@@ -138,3 +138,20 @@ def test_phase7_budget_stops_transport_and_preserves_legacy_route(monkeypatch):
         assert legacy.status_code == 200 and legacy.json()["action"] == "BLOCK"
         assert legacy.headers["X-LLM-Status"] == "provider_error"
         assert len(requests) == 2
+
+
+def test_evaluation_failure_is_redacted_and_releases_run_lock(client, monkeypatch, caplog):
+    load = evaluation.load_dataset
+    with monkeypatch.context() as patch:
+
+        def broken(_):
+            raise OSError("private-dataset-content-marker")
+
+        patch.setattr(evaluation, "load_dataset", broken)
+        failed = client.post("/agents/evaluation", json={})
+    assert evaluation.load_dataset is load
+    assert failed.status_code == 503
+    assert failed.json()["report"] is None
+    assert failed.json()["trace"]["steps"][0]["reason"] == "evaluation_failed"
+    assert "private-dataset-content-marker" not in failed.text + caplog.text
+    assert client.post("/agents/evaluation", json={}).status_code == 200

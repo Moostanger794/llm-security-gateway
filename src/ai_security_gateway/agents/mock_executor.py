@@ -1,6 +1,6 @@
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from secrets import compare_digest, token_hex
 from threading import Lock
@@ -20,7 +20,7 @@ class Execution:
 
 @dataclass(frozen=True)
 class _Approval:
-    token: str
+    token: str = field(repr=False)
     request_digest: bytes
     expires: float
 
@@ -67,6 +67,9 @@ class MockExecutor:
         with self._lock:
             if len(self._calls) >= 16:
                 return Execution(analysis, False, "mock_session_limit")
+            mock_tool = self._mock_tools.get(proposal.tool)
+            if mock_tool is None:
+                return Execution(analysis, False, "policy_prevented_mock_call")
             allowed = (
                 analysis.action == "ALLOW"
                 and analysis.tool is not None
@@ -76,7 +79,7 @@ class MockExecutor:
                 self._confirmable(analysis) and self._consume(snapshot, confirmation)
             ):
                 return Execution(analysis, False, "policy_prevented_mock_call")
-            self._mock_tools[proposal.tool]()
+            mock_tool()
             return Execution(analysis, True, "mock_called")
 
     @staticmethod

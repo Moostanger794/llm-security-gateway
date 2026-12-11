@@ -16,7 +16,7 @@ from ai_security_gateway.agents.contracts import (
 )
 from ai_security_gateway.agents.email_security import EmailSecurityAgent
 from ai_security_gateway.agents.prompt_security import PromptSecurityAgent
-from ai_security_gateway.agents.tool_guardian import ToolGuardianAgent
+from ai_security_gateway.agents.tool_guardian import PERMISSIONS, ToolGuardianAgent
 from ai_security_gateway.models.security import SecurityAction, SecurityResult
 from ai_security_gateway.orchestration import SecurityOrchestrator
 from ai_security_gateway.security.risk_engine import Finding
@@ -72,12 +72,13 @@ class OrchestratorAgent:
         if any(step.status in {"error", "unavailable"} for step in steps):
             status, reason = "degraded", "required_check_failed"
             actions.append("BLOCK")
-        try:
-            security = self._scoring.result_from_findings(findings, started)
-            actions.append(security.action)
-        except Exception:
-            status, reason = "error", "scoring_failed"
-            actions.append("BLOCK")
+        else:
+            try:
+                security = self._scoring.result_from_findings(findings, started)
+                actions.append(security.action)
+            except Exception:
+                status, reason = "error", "scoring_failed"
+                actions.append("BLOCK")
         if status == "ok" and any(step.status == "degraded" for step in steps):
             status, reason = "degraded", "optional_classifier_degraded"
         final = max(actions, key=ACTION_PRIORITY.index)
@@ -100,9 +101,25 @@ class OrchestratorAgent:
     def check_tool(
         self, proposal: ToolProposal, context: AgentContext
     ) -> AgentResult[ToolDecision]:
+        permission = PERMISSIONS.get(proposal.tool)
+
+        def valid(result: AgentResult[ToolDecision]) -> bool:
+            step = result.step
+            if not isinstance(result.value, ToolDecision):
+                return False
+            decision = ToolDecision.model_validate(result.value)
+            if decision.action != step.action or decision.reason != step.reason:
+                return False
+            return decision.action == "BLOCK" or (
+                permission is not None
+                and step.status == "ok"
+                and (not permission.confirmation or decision.action == "REQUIRE_CONFIRMATION")
+            )
+
         outcome = self._call(
             ToolGuardianAgent.info.id,
             None if self._tools is None else lambda: self._tools.check(proposal, context),
+            valid,
         )
         return (
             outcome
@@ -118,7 +135,14 @@ class OrchestratorAgent:
         agent: AgentId,
         check: Callable[[], AgentResult[tuple[Finding, ...]]] | None,
     ) -> None:
-        result = cls._call(agent, check)
+        result = cls._call(
+            agent,
+            check,
+            lambda outcome: (
+                isinstance(outcome.value, tuple)
+                and all(isinstance(item, Finding) for item in outcome.value)
+            ),
+        )
         if isinstance(result, AgentResult):
             steps.append(result.step)
             findings.extend(result.value)
@@ -127,15 +151,32 @@ class OrchestratorAgent:
 
     @staticmethod
     def _call[T](
-        agent: AgentId, check: Callable[[], AgentResult[T]] | None
+        agent: AgentId,
+        check: Callable[[], AgentResult[T]] | None,
+        valid: Callable[[AgentResult[T]], bool],
     ) -> AgentResult[T] | AgentStep:
         started = perf_counter()
         if check is not None:
             try:
-                return check()
+                result = check()
+                if isinstance(result, AgentResult) and isinstance(result.step, AgentStep):
+                    step = AgentStep.model_validate(result.step)
+                    if (
+                        step.agent == agent
+                        and step.action is not None
+                        and (
+                            step.status == "ok"
+                            or step.action == "BLOCK"
+                            or (step.status == "degraded" and agent == "prompt_security")
+                        )
+                        and valid(result)
+                    ):
+                        return result
             except Exception:
                 # Agent boundaries can receive exceptions with untrusted messages.
                 status, reason = "error", "agent_failed"
+            else:
+                status, reason = "error", "invalid_agent_result"
         else:
             status, reason = "unavailable", "agent_unavailable"
         return AgentStep(

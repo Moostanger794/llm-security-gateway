@@ -1,10 +1,11 @@
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from ai_security_gateway.api.schemas import EmailRequest, PromptRequest
+from ai_security_gateway.llm.models import LLMStatus
 from ai_security_gateway.models.security import SecurityAction, SecurityResult
 
 AgentId = Literal[
@@ -14,6 +15,45 @@ AgentStatus = Literal["ok", "degraded", "unavailable", "error"]
 RunId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 ToolAction = Literal["ALLOW", "REQUIRE_CONFIRMATION", "BLOCK"]
 Argument = Annotated[str, Field(max_length=4000)]
+
+DIAGNOSTIC_CODES = frozenset(
+    {
+        "agent_failed",
+        "agent_unavailable",
+        "invalid_agent_result",
+        "combined_policy",
+        "required_check_failed",
+        "scoring_failed",
+        "optional_classifier_degraded",
+        "rules",
+        "hybrid",
+        "email_signals_checked",
+        "email_check_failed",
+        "tool_policy_failed",
+        "unknown_tool",
+        "invalid_arguments",
+        "destination_denied",
+        "resource_denied",
+        "untrusted_tool_instructions",
+        "sensitive_mock_action",
+        "scoped_read",
+        "evaluation_busy",
+        "dataset_too_large",
+        "no_matching_samples",
+        "offline_evaluation_complete",
+        "evaluation_failed",
+        *(f"fallback_{status}" for status in get_args(LLMStatus) if status != "success"),
+    }
+)
+
+
+def _diagnostic_code(value: str) -> str:
+    if value not in DIAGNOSTIC_CODES:
+        raise ValueError("Invalid agent diagnostic code")
+    return value
+
+
+DiagnosticCode = Annotated[str, AfterValidator(_diagnostic_code)]
 
 
 class Contract(BaseModel):
@@ -70,10 +110,12 @@ DEMO_CONTEXT = AgentContext(
 
 
 class AgentStep(Contract):
+    model_config = ConfigDict(revalidate_instances="always")
+
     agent: AgentId
     status: AgentStatus
     action: SecurityAction | None = None
-    reason: str
+    reason: DiagnosticCode
     elapsed_ms: float = Field(ge=0, allow_inf_nan=False)
 
 
@@ -89,8 +131,10 @@ class AgentTrace(Contract):
 
 
 class ToolDecision(Contract):
+    model_config = ConfigDict(revalidate_instances="always")
+
     action: ToolAction
-    reason: str
+    reason: DiagnosticCode
 
 
 class AgentResponse(Contract):

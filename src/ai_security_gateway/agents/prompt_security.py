@@ -66,7 +66,8 @@ class PromptSecurityAgent:
         if self._classifier is None:
             return ClassificationOutcome(status="disabled")
         try:
-            return ClassificationOutcome.model_validate(self._classifier.classify(data))
+            outcome = self._classifier.classify(data)
+            return ClassificationOutcome.model_validate(outcome.model_dump(warnings=False))
         except Exception:
             # Provider failures only degrade optional classification; rules results are intact.
             return ClassificationOutcome(status="provider_error")
