@@ -1,0 +1,25 @@
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = true
+enableXsrfProtection = true
+maxUploadSize = 1
+fileWatcherType = "none"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"
+
+[theme]
+base = "dark"
+primaryColor = "#48dbc2"
+backgroundColor = "#0e1520"
+secondaryBackgroundColor = "#192637"
+textColor = "#e7edf6"
+font = "sans-serif"
+baseRadius = "0.65rem"
+borderColor = "#31445b"
+showWidgetBorder = true

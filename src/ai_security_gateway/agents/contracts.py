@@ -14,7 +14,8 @@ AgentId = Literal[
 AgentStatus = Literal["ok", "degraded", "unavailable", "error"]
 RunId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 ToolAction = Literal["ALLOW", "REQUIRE_CONFIRMATION", "BLOCK"]
-Argument = Annotated[str, Field(max_length=4000)]
+MAX_TOOL_ARGUMENT_LENGTH = 4000
+Argument = Annotated[str, Field(max_length=MAX_TOOL_ARGUMENT_LENGTH)]
 
 DIAGNOSTIC_CODES = frozenset(
     {

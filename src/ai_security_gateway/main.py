@@ -75,13 +75,16 @@ def create_app(
     )
     app.state.settings = settings
     app.state.orchestrator = service
-    app.state.agent_orchestrator = OrchestratorAgent(
-        PromptSecurityAgent(
-            agent_classifier, mode="hybrid" if settings.enable_llm_analysis else "rules"
-        ),
-        EmailSecurityAgent(),
-        ToolGuardianAgent(),
+    email_agent = EmailSecurityAgent()
+    tool_agent = ToolGuardianAgent()
+    app.state.rules_agent_orchestrator = OrchestratorAgent(
+        PromptSecurityAgent(), email_agent, tool_agent
     )
+    app.state.agent_orchestrator = app.state.rules_agent_orchestrator
+    if settings.enable_llm_analysis:
+        app.state.agent_orchestrator = OrchestratorAgent(
+            PromptSecurityAgent(agent_classifier, mode="hybrid"), email_agent, tool_agent
+        )
     app.state.agent_traces = TraceStore()
     app.state.evaluation_agent = EvaluationAgent()
     app.add_exception_handler(HTTPException, http_error_handler)
