@@ -42,6 +42,8 @@ DIAGNOSTIC_CODES = frozenset(
         "no_matching_samples",
         "offline_evaluation_complete",
         "evaluation_failed",
+        "red_team_complete",
+        "red_team_failed",
         *(f"fallback_{status}" for status in get_args(LLMStatus) if status != "success"),
     }
 )

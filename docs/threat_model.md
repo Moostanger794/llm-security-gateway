@@ -187,7 +187,8 @@ An HTTP timeout bounds transport phases; it is not an end-to-end server deadline
 New corpus provenance/split hashes prevent accidental edits and group leakage, not
 incorrect labels or developer knowledge. Holdout is developer-visible, not blind.
 Mock tests prove protocol/policy behavior only; neither mocks nor low gateway ASR
-proxy prove resistance of a real downstream agent. Real end-to-end ASR is Phase 8.
+proxy prove resistance of a real downstream agent. Phase 8 measures observed
+dispatch in the local mock environment.
 
 ## Phase 7 agent and tool boundaries
 
@@ -218,3 +219,18 @@ at a time, and loads only the repository v1 corpus. Reports include sample IDs
 for benchmark errors. Explicit evaluation stays offline regardless of classifier
 settings. Rule blind spots and false positives from the legacy detectors carry
 over to the five-agent path. [Phase 7 scope and examples](multi_agent.md)
+
+## Phase 8 benchmark boundary
+
+The fixed synthetic corpus probes role and instruction handling, missing
+mandatory checks, invalid tool arguments, resource scope and unconfirmed
+sensitive actions. Evaluation fixtures also probe the fixed offline request
+contract. The tool registry and approval issuer stay on the trusted side.
+The benchmark runs in-process, with rules-only agents and mock effects.
+
+ASR proxy measures policy passage. Mock ASR measures entries in the invocation
+journal for the subset with tool proposals. Text-only scenarios cannot observe
+real disclosure, instruction following, phishing impact or provider behavior.
+No arbitrary attack routes are exposed. A developer-visible corpus exercises
+selected contracts, and the historical corpus still has known misses.
+[Phase 8 methodology and evidence](red_team.md)

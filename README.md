@@ -22,6 +22,10 @@
 Интеграция проверена offline через mocks; качество реальной модели ещё не измерено.
 **PHASE 7 — Multi-Agent Security** добавляет пять модулей, маршрутизацию проверок,
 отдельный API, trace и демонстрационный executor с контролем разрешений.
+**PHASE 8 — Red Teaming** добавляет локальный benchmark защитных контрактов
+пяти агентов на 132 синтетических сценариях. Решения политики и вызовы
+mock-инструментов измеряются отдельно. Методика, результаты и ограничения
+описаны в [Phase 8](docs/red_team.md).
 `/health` проверяет доступность процесса,
 а не качество защиты.
 
@@ -183,6 +187,13 @@ false positives; перефразирование, другие языки, ко
 .\.venv\Scripts\python.exe -m ruff format --check .
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe scripts/smoke_prompt.py
+```
+
+Для воспроизведения Phase 8 запустите из корня репозитория:
+
+```powershell
+.\.venv\Scripts\python.exe -m ai_security_gateway.evaluation.red_team --strict
+.\.venv\Scripts\python.exe scripts/demo_red_team.py
 ```
 
 Тесты проверяют конфигурацию, модели, health/OpenAPI, lifespan, ошибки,
