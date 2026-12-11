@@ -17,3 +17,6 @@ htmlcov/
 .DS_Store
 Thumbs.db
 benchmark-reports/
+.streamlit/secrets.toml
+KP2_CODEX_PREPARATION_PROMPT.md
+KP2_FINAL_PREPARATION_PROMPT.md

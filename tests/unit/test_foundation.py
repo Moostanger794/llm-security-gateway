@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from ai_security_gateway import __version__
 from ai_security_gateway.api.schemas import ErrorResponse, HealthResponse
 from ai_security_gateway.core.config import Settings
 from ai_security_gateway.core.logging import configure_logging
@@ -56,9 +57,9 @@ def test_invalid_configuration_does_not_echo_misplaced_secret() -> None:
 
 def test_response_models_reject_wrong_types_and_extra_fields() -> None:
     with pytest.raises(ValidationError):
-        HealthResponse(service=123, version="0.1.0")
+        HealthResponse(service=123, version=__version__)
     with pytest.raises(ValidationError):
-        HealthResponse(service="test", version="0.1.0", status="unsafe")
+        HealthResponse(service="test", version=__version__, status="unsafe")
     with pytest.raises(ValidationError):
         ErrorResponse(detail="error", request_id="id", secret="hidden")
 

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import httpx
@@ -5,11 +6,16 @@ from pydantic import BaseModel, ValidationError
 
 from ai_security_gateway.agents.contracts import AgentRequest, AgentResponse
 from ai_security_gateway.agents.evaluation import EvaluationRequest
+from ai_security_gateway.agents.orchestrator import ACTION_PRIORITY
 from ai_security_gateway.api.agent_routes import AGENT_MODE_HEADER, EvaluationResponse
 from ai_security_gateway.api.schemas import HealthResponse
 
-API_URL = "http://127.0.0.1:8000"
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def in_compose() -> bool:
+    """Only the deployment selects a fixed service. Never accept a URL from a widget."""
+    return os.environ.get("GATEWAY_COMPOSE") == "1"
 
 
 class DashboardError(Exception):
@@ -22,21 +28,51 @@ class GatewayClient:
 
     def analyze(self, request: AgentRequest) -> AgentResponse:
         self.health()
-        return self._request("POST", "/agents/analyze", AgentResponse, request, require_rules=True)
+        result = self._request(
+            "POST", "/agents/analyze", AgentResponse, request, require_rules=True
+        )
+        steps = result.trace.steps
+        route = ["email_security"] if request.source.kind == "email" else []
+        route.append("prompt_security")
+        if request.proposed_tool is not None:
+            route.append("tool_guardian")
+        route.append("orchestrator")
+        if (
+            [step.agent for step in steps] != route
+            or steps[-1].action != result.action
+            or any(
+                step.action is None
+                or ACTION_PRIORITY.index(step.action) > ACTION_PRIORITY.index(result.action)
+                for step in steps
+            )
+            or (
+                result.action != "BLOCK"
+                and (
+                    result.security is None
+                    or ACTION_PRIORITY.index(result.security.action)
+                    > ACTION_PRIORITY.index(result.action)
+                    or any(step.status != "ok" for step in steps)
+                )
+            )
+        ):
+            raise DashboardError("Решение FastAPI не согласуется с trace.")
+        return result
 
     def evaluate(self, request: EvaluationRequest) -> EvaluationResponse:
         self.health()
         response = self._request("POST", "/agents/evaluation", EvaluationResponse, request)
         report = response.report
+        expected_reason = "no_matching_samples" if report is None else "offline_evaluation_complete"
+        steps = response.trace.steps
+        if (
+            len(steps) != 1
+            or steps[0].agent != "evaluation"
+            or steps[0].status != "ok"
+            or steps[0].reason != expected_reason
+        ):
+            raise DashboardError("Отчёт benchmark не согласуется с trace.")
         if report is None:
-            if (
-                len(response.trace.steps) == 1
-                and response.trace.steps[0].agent == "evaluation"
-                and response.trace.steps[0].status == "ok"
-                and response.trace.steps[0].reason == "no_matching_samples"
-            ):
-                return response
-            raise DashboardError("FastAPI не вернул отчёт benchmark.")
+            return response
         expected = (
             {"legacy_rules", "multi_agent_rules"}
             if request.profile == "compare"
@@ -64,19 +100,18 @@ class GatewayClient:
         *,
         require_rules: bool = False,
     ) -> T:
-        # Ignore environment proxies, and keep redirects from leaving loopback.
+        # Both routes ignore proxy settings and refuse redirects to other destinations.
+        origin = "http://backend:8000" if in_compose() else "http://127.0.0.1:8000"
         try:
             with httpx.Client(
-                base_url=API_URL, trust_env=False, follow_redirects=False, timeout=5.0
+                base_url=origin, trust_env=False, follow_redirects=False, timeout=5.0
             ) as client:
                 options = {} if request is None else {"json": request.model_dump(mode="json")}
                 response = client.request(
                     method, route, headers={AGENT_MODE_HEADER: "rules"}, **options
                 )
         except httpx.RequestError:
-            raise DashboardError(
-                "FastAPI недоступен. Проверьте запуск на 127.0.0.1:8000."
-            ) from None
+            raise DashboardError("FastAPI недоступен. Проверьте запуск backend.") from None
         match response.status_code:
             case 422 | 413:
                 raise DashboardError("FastAPI отклонил формат или размер входных данных.")

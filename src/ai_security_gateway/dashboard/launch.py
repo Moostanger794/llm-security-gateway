@@ -1,9 +1,9 @@
-"""Start the loopback dashboard with Streamlit network discovery disabled."""
+"""Start the local or Compose dashboard with network discovery disabled."""
 
 from streamlit import net_util
 from streamlit.web import cli
 
-from ai_security_gateway.dashboard.backend import ROOT
+from ai_security_gateway.dashboard.backend import ROOT, in_compose
 
 
 def _no_network_discovery() -> None:
@@ -12,7 +12,7 @@ def _no_network_discovery() -> None:
 
 def main() -> None:
     # Streamlit tries automatic IP discovery when checking an unknown WebSocket origin.
-    # This process has a fixed loopback address, so it only needs the static origin checks.
+    # Both deployments expose the dashboard to the host on loopback.
     net_util.get_internal_ip = _no_network_discovery
     net_util.get_external_ip = _no_network_discovery
     cli.main(
@@ -20,7 +20,7 @@ def main() -> None:
             "run",
             str(ROOT / "src/ai_security_gateway/dashboard/app.py"),
             "--server.address",
-            "127.0.0.1",
+            "0.0.0.0" if in_compose() else "127.0.0.1",
             "--server.port",
             "8501",
             "--server.headless",
