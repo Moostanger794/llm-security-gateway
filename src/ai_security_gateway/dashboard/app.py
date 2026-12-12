@@ -3,6 +3,7 @@ import streamlit as st
 from ai_security_gateway import __version__
 from ai_security_gateway.dashboard.backend import DashboardError, GatewayClient
 from ai_security_gateway.dashboard.examples import EMAILS, PROMPTS, TOOL_EXAMPLES
+from ai_security_gateway.dashboard.local import local_archive
 from ai_security_gateway.dashboard.operations import (
     analysis_page,
     load_email,
@@ -51,7 +52,7 @@ def sidebar() -> str:
     with st.sidebar:
         st.caption("AI SECURITY GATEWAY")
         st.subheader("Панель защиты")
-        st.badge("OFFLINE · RULES", color="green")
+        st.badge("Локальный анализ", color="green")
         page = st.radio(
             "Раздел",
             tuple(PAGES),
@@ -177,6 +178,7 @@ def main() -> None:
         tool_page()
     elif page == "evaluation":
         evaluation_page(client)
+        local_archive()
     elif page == "red_team":
         red_team_page()
     else:

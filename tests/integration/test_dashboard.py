@@ -102,6 +102,22 @@ def confirmation_button(app):
     return next((b for b in app.button if b.label == "Подтвердить mock-действие"), None)
 
 
+def test_local_dashboard_fallback(dashboard, monkeypatch):
+    from ai_security_gateway.llm.ollama import OllamaClassifier
+
+    monkeypatch.setattr(OllamaClassifier, "available", lambda self: False)
+    app, _ = dashboard
+    demo_step(app, 1, "prompt")
+    for mode in ("Local Qwen", "Hybrid"):
+        app.radio(key="prompt-local-mode").set_value(mode).run()
+        clicked(app, "Анализировать")
+        assert not app.exception
+        if mode == "Hybrid":
+            assert app.warning and app.session_state["prompt-result"][1][0].action == "BLOCK"
+        else:
+            assert app.error and app.session_state["prompt-result"][1][0] is None
+
+
 def test_dashboard_uses_a_local_favicon(dashboard, monkeypatch):
     app, _ = dashboard
     settings = {}

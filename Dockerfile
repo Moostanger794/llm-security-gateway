@@ -19,6 +19,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     python -m pip install -c constraints.txt -e ".[dashboard]" && python -m pip check
 COPY .streamlit/config.toml .streamlit/
 COPY docs/kp2/evidence/ docs/kp2/evidence/
+COPY docs/local_llm_results.json docs/
 COPY scripts/smoke_compose.py scripts/
 USER 10001:10001
 EXPOSE 8501
