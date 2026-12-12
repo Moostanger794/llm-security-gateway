@@ -36,6 +36,7 @@ def main() -> None:
     assert not app.exception and all(r.key != "prompt-local-mode" for r in app.radio)
     app.radio(key="dashboard-page").set_value("evaluation").run()
     assert not app.exception and any(r.label == "Выборка Phase 6" for r in app.radio)
+    assert any(item.value.startswith("Phase 12") for item in app.subheader)
     red = EvaluationAgent().evaluate_red_team().value
     assert red and red.overall.passed == red.overall.cases == 132 and red.real_llm_requests == 0
     print(f"Compose v{__version__} OK: RULES, ALLOW/BLOCK, trace, both profiles, archives, Phase 8")

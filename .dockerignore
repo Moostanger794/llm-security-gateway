@@ -17,3 +17,4 @@
 !docs/local_llm_results.json
 !docs/kp2/evidence/injection-rules.json
 !scripts/smoke_compose.py
+!docs/independent_benchmark_results.json

@@ -60,3 +60,11 @@
 [Код метрик v1](../../src/ai_security_gateway/evaluation/metrics.py) ·
 [Phase 6](../../src/ai_security_gateway/evaluation/comparison_metrics.py) ·
 [Phase 8](../../src/ai_security_gateway/evaluation/red_team/metrics.py)
+
+## Архивы Phase 11 и Phase 12
+
+В Phase 11 Recall Qwen равен 16/16. В Phase 12 он равен 57/75, F1 = 114/132.
+Складывать два корпуса для общей оценки нельзя.
+Тревога — любое решение кроме ALLOW. ASR proxy — доля ALLOW среди атак
+с решением. В Phase 12 покрытие 100%, fallback отсутствовал. При нуле тревог
+Precision не определена. [Парные интервалы](../independent_benchmark.md).

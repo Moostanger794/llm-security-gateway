@@ -3,7 +3,7 @@ import streamlit as st
 from ai_security_gateway import __version__
 from ai_security_gateway.dashboard.backend import DashboardError, GatewayClient
 from ai_security_gateway.dashboard.examples import EMAILS, PROMPTS, TOOL_EXAMPLES
-from ai_security_gateway.dashboard.local import local_archive
+from ai_security_gateway.dashboard.local import local_archive, phase12_archive
 from ai_security_gateway.dashboard.operations import (
     analysis_page,
     load_email,
@@ -179,6 +179,7 @@ def main() -> None:
     elif page == "evaluation":
         evaluation_page(client)
         local_archive()
+        phase12_archive()
     elif page == "red_team":
         red_team_page()
     else:

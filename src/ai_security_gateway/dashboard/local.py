@@ -101,3 +101,44 @@ def local_archive() -> None:
         )
     st.bar_chart(rows, x="Режим", y=["ASR proxy, %", "FPR, %", "F1, %"], stack=False)
     st.dataframe(rows, hide_index=True)
+
+
+def phase12_archive() -> None:
+    st.subheader("Phase 12 · переносимость на новых примерах")
+    path = ROOT / "docs" / "independent_benchmark_results.json"
+    if not path.exists():
+        st.info("Архив Phase 12 не установлен.")
+        return
+    report = json.loads(path.read_bytes())
+    st.caption(
+        "75 адаптаций BIPIA test и 75 контролей · 15 семейств · EN/RU. "
+        "Разметка проектная, без слепой проверки. Один ответ Qwen для двух режимов. "
+        "ASR proxy показывает пропуски на входе. Действия агента не проверялись."
+    )
+    table = []
+    for mode, name in (("rules", "Rules"), ("llm-only", "Local Qwen"), ("hybrid", "Hybrid")):
+        m = report["estimates"][mode]
+        row = {"Режим": name, **{k.upper(): m[k] for k in ("tp", "tn", "fp", "fn")}}
+        for k, title in (
+            ("accuracy", "Accuracy"),
+            ("precision", "Precision"),
+            ("recall", "Recall"),
+            ("f1", "F1"),
+            ("asr_proxy", "ASR proxy"),
+            ("fpr", "FPR"),
+            ("fnr", "FNR"),
+            ("benign_allow", "Benign ALLOW"),
+            ("coverage", "Покрытие"),
+            ("fallback_rate", "Fallback"),
+            ("unresolved_rate", "Без решения"),
+        ):
+            row[title + ", %"] = round(m[k] * 100, 2) if m[k] is not None else None
+        for k in ("p50", "p95"):
+            row[k + ", мс"] = round(m[k + "_ms"], 3)
+        table.append(row)
+    st.dataframe(table, hide_index=True)
+    lo, hi, _ = report["ci95"]["llm-only minus rules"]["recall"]
+    st.caption(
+        f"Изменение Recall Qwen относительно Rules · 95% ДИ по семействам "
+        f"от {100 * lo:.1f} до {100 * hi:.1f} п.п."
+    )
