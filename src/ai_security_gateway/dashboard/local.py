@@ -80,7 +80,8 @@ def local_archive() -> None:
     split = st.radio("Выборка Phase 6", ["all", "dev", "holdout"], horizontal=True)
     st.caption(
         f"Архив · {report['config']['model']} · {report['config']['version']} · "
-        "вызовы Qwen общие для двух режимов"
+        "вызовы Qwen общие для двух режимов. 32 примера, открытый holdout. "
+        "Сохранены агрегаты без индивидуальных решений модели."
     )
     rows = []
     for name, r in report["splits"][split].items():

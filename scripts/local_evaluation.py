@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from ai_security_gateway.evaluation.comparison import run_comparison
+from ai_security_gateway.evaluation.comparison import code_state, run_comparison
 from ai_security_gateway.evaluation.comparison_metrics import summarize_mode
 from ai_security_gateway.evaluation.injection_dataset import load_injection_dataset
 from ai_security_gateway.llm.ollama import (
@@ -22,9 +22,15 @@ from ai_security_gateway.llm.provider import RequestBudget
 
 def summary(rows, mode):
     r = summarize_mode(rows, mode)
-    metrics = r["resolved_subset_metrics"]
+    metrics = r["metrics"] or {}
     return {
         **{k: v for k, v in metrics.items() if not k.endswith("_ids")},
+        "samples": len(rows),
+        "complete": r["experiment_complete"],
+        "llm_coverage": r["llm_coverage"],
+        "resolved_subset_metrics": None if metrics else r["resolved_subset_metrics"],
+        "unresolved_count": r["unresolved_count"],
+        "fallback_count": r["fallback_count"],
         "coverage": r["prediction_coverage"],
         "unresolved_rate": r["unresolved_count"] / len(rows),
         "fallback_rate": r["fallback_rate"],
@@ -47,7 +53,14 @@ def experiment(client: OllamaClassifier, path: Path) -> dict:
         sources=[s["sha256"] for s in dataset.sources],
         budget=client.budget.max_requests,
     )
-    report = {"config": config, "splits": {}, "calls": []}
+    report = {
+        "config": config,
+        "code": code_state(),
+        "splits": {},
+        "calls": [],
+        "predictions": {},
+        "complete": False,
+    }
 
     def save():
         path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
@@ -62,23 +75,28 @@ def experiment(client: OllamaClassifier, path: Path) -> dict:
         table = {}
         for mode, results in run["modes"].items():
             rows = results["predictions"]
+            report["predictions"].setdefault(mode, []).extend(
+                dict(
+                    id=row["id"],
+                    actual_mode=row["actual_mode"],
+                    latency_ms=row["latency_ms"],
+                    action=row["prediction"]["action"] if row["prediction"] else None,
+                )
+                for row in rows
+            )
             combined[mode].extend(rows)
             table[mode] = summary(rows, mode)
         report["splits"][split] = table
         save()
         print(split, client.budget.used, run["operational"]["input_tokens"], flush=True)
-        if (
-            client.budget.used >= client.budget.max_requests
-            or not run["operational"]["provider_requests"]
-        ):
-            break
+    report["complete"] = all(c["status"] == "success" for c in report["calls"])
     report["splits"]["all"] = {m: summary(rows, m) for m, rows in combined.items()}
     for split, table in report["splits"].items():
         calls = [c for c in report["calls"] if split == "all" or c["split"] == split]
         for mode, row in table.items():
             for field in ("requests", "input_tokens", "output_tokens"):
-                values = [c[field] for c in calls if c[field] is not None]
-                row[field] = 0 if mode == "rules" else sum(values) if values else None
+                values = [c[field] for c in calls if c["requests"]]
+                row[field] = 0 if mode == "rules" else None if None in values else sum(values)
     save()
     return report
 
@@ -95,7 +113,7 @@ if __name__ == "__main__":
             parser.error("Local model unavailable or digest mismatch")
         result = experiment(client, output)
         print(output)
-        if len(result["calls"]) != 32 or any(c["status"] != "success" for c in result["calls"]):
+        if not result["complete"]:
             raise SystemExit(1)
     finally:
         client.close()

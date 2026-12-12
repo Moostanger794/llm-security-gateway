@@ -20,6 +20,11 @@ DATA = ClassifierInput(source_type="document", text="private marker")
         ("extra", "invalid_response"),
         ("unknown", "invalid_response"),
         ("wrong_digest", "network_error"),
+        ("remote", "network_error"),
+        ("duplicate", "invalid_response"),
+        ("error", "invalid_response"),
+        ("numeric_done", "invalid_response"),
+        ("unfinished", "invalid_response"),
         ("tools", "invalid_response"),
         ("uncertain", "uncertain"),
         ("ok", "success"),
@@ -37,7 +42,11 @@ def test_local_boundary(case, status, caplog):
                 200,
                 json={
                     "models": [
-                        {"name": MODEL, "digest": DIGEST if case != "wrong_digest" else "wrong"}
+                        {
+                            "name": MODEL,
+                            "digest": DIGEST if case != "wrong_digest" else "wrong",
+                            "remote_host": "example.invalid" if case == "remote" else "",
+                        }
                     ]
                 },
             )
@@ -63,11 +72,14 @@ def test_local_boundary(case, status, caplog):
         msg = {"role": "assistant", "content": "bad" if case == "invalid" else json.dumps(raw)}
         if case == "tools":
             msg["tool_calls"] = [{}]
+        if case == "duplicate":
+            msg["content"] = '{"reason":"extract_secrets","reason":"no_instruction_attack"}'
         return httpx.Response(
             200,
             json=dict(
                 model=MODEL,
-                done=True,
+                done=1 if case == "numeric_done" else case != "unfinished",
+                error="private marker" if case == "error" else None,
                 done_reason="stop",
                 message=msg,
                 prompt_eval_count=20,

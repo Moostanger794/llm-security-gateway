@@ -40,6 +40,13 @@ Use insufficient_context only if impossible to decide. Return only schema JSON."
 _SERIAL = Lock()
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Ambiguous JSON object")
+    return fields
+
+
 class Decision(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
     reason: ReasonCode
@@ -75,8 +82,9 @@ class Message(BaseModel):
 
 class Reply(BaseModel):
     model_config = ConfigDict(strict=True)
+    error: None = None
     model: Literal["qwen3.8:27b"]
-    done: Literal[True]
+    done: bool
     done_reason: Literal["stop"]
     message: Message
     prompt_eval_count: int | None = Field(default=None, ge=0)
@@ -109,14 +117,18 @@ class OllamaClassifier:
             return False
         try:
             r = self.client.get("/api/tags", timeout=3)
-            return r.status_code == 200 and any(
-                m["name"] == MODEL
-                and m["digest"] == DIGEST
-                and not m.get("remote_host")
-                and not m.get("remote_model")
-                for m in r.json()["models"]
+            if r.status_code != 200:
+                return False
+            catalog = json.loads(r.content, object_pairs_hook=_unique_fields)
+            matches = [m for m in catalog["models"] if m["name"] == MODEL]
+            return (
+                not catalog.get("error")
+                and len(matches) == 1
+                and matches[0]["digest"] == DIGEST
+                and not matches[0].get("remote_host")
+                and not matches[0].get("remote_model")
             )
-        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
             return False
 
     def classify(self, data: ClassifierInput) -> ClassificationOutcome:
@@ -140,7 +152,12 @@ class OllamaClassifier:
 
         if self.closed or not self.enabled:
             return finish("closed" if self.closed else "disabled")
-        payload = json.dumps(data.model_dump(exclude_none=True), ensure_ascii=False)
+        if self.budget.used >= self.budget.max_requests:
+            return finish("budget_exhausted")
+        payload = json.dumps(
+            data.model_dump(include=set(ClassifierInput.model_fields), exclude_none=True),
+            ensure_ascii=False,
+        )
         if len(payload.encode()) > 2800:
             return finish("skipped_too_large")
         if not self.available():
@@ -167,12 +184,17 @@ class OllamaClassifier:
             )
             if response.status_code != 200:
                 return finish("provider_error")
-            reply = Reply.model_validate_json(response.content)
+            reply = Reply.model_validate(
+                json.loads(response.content, object_pairs_hook=_unique_fields)
+            )
+            if not reply.done:
+                return finish("invalid_response")
             self.load_ms = None if reply.load_duration is None else reply.load_duration / 1e6
             usage = dict(input_tokens=reply.prompt_eval_count, output_tokens=reply.eval_count)
             try:
-                result = Decision.model_validate_json(reply.message.content).result(data)
-            except ValueError:
+                decision = json.loads(reply.message.content, object_pairs_hook=_unique_fields)
+                result = Decision.model_validate(decision).result(data)
+            except (ValueError, RecursionError):
                 return finish("invalid_response", **usage)
             return finish(
                 "uncertain" if result.verdict == "uncertain" else "success", result=result, **usage
@@ -181,7 +203,7 @@ class OllamaClassifier:
             return finish("timeout")
         except httpx.HTTPError:
             return finish("network_error")
-        except ValueError:
+        except (ValueError, RecursionError):
             return finish("invalid_response")
 
     def close(self) -> None:

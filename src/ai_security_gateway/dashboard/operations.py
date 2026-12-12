@@ -115,7 +115,8 @@ def analysis_page(client: GatewayClient, page: str) -> None:
             key="prompt-kind",
         )
     if kind == "email":
-        st.caption("Локальная проверка отправителя, фишинга, URL и инструкций из письма.")
+        if mode != "Local Qwen":
+            st.caption("Локальная проверка отправителя, фишинга, URL и инструкций из письма.")
         example_picker(page, kind, EMAILS)
     else:
         example_picker(page, "text", PROMPTS)
