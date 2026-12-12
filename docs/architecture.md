@@ -331,8 +331,23 @@ until the API passes the RULES capability health check. The UI also verifies the
 requested route, final trace action and evaluation completion before rendering.
 Each service runs as UID 10001 with a read-only root and ephemeral /tmp.
 The two images share source and versioned datasets. Only Dashboard receives
-the two archived metric reports and Streamlit configuration.
+the archived metric reports and Streamlit configuration.
 
 The offline release script checks both v1 adapters against Evaluation Agent,
 runs Phase 6 on both splits, and measures Phase 8 through the existing runner.
 It introduces no HTTP endpoint. [Reproduction and limitations](final_evaluation.md)
+
+## Local research path (Phase 11)
+
+Rules retains the five-agent HTTP route. On the host, explicit Local Qwen and
+Hybrid selections use the Phase 6 Python contracts directly. OllamaClassifier
+validates the installed digest, sends only ClassifierInput to a fixed loopback
+chat endpoint and converts a closed reason code into ClassifierResponse.
+No tools or external provider fallback are available. The shared RiskEngine
+combines positive evidence by maximum per threat. Adding evidence cannot lower
+a mandatory action. A failed model call leaves Local Qwen unresolved and Hybrid
+explicitly marked as rules fallback. The offline Docker dashboard loads the
+published aggregate comparison without contacting the host.
+
+The [experiment](local_llm.md) shares one response between the two model modes
+and pools individual observations across sequential splits without replay.

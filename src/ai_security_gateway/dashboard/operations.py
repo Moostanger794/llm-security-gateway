@@ -18,6 +18,7 @@ from ai_security_gateway.agents.prompt_security import PromptSecurityAgent
 from ai_security_gateway.agents.tool_guardian import PERMISSIONS, ToolGuardianAgent
 from ai_security_gateway.dashboard.backend import DashboardError, GatewayClient
 from ai_security_gateway.dashboard.examples import EMAILS, PROMPTS, TOOL_EXAMPLES, tool_request
+from ai_security_gateway.dashboard.local import analyze_local, mode_picker, render_local
 from ai_security_gateway.dashboard.presentation import decision, render_analysis, render_trace
 from ai_security_gateway.security.email_normalization import (
     MAX_EMAIL_BODY_LENGTH,
@@ -94,6 +95,7 @@ def example_picker(page: str, kind: str, labels: dict) -> None:
 
 
 def analysis_page(client: GatewayClient, page: str) -> None:
+    mode = mode_picker(page)
     if page == "orchestrator":
         kind = st.radio(
             "Тип входа",
@@ -113,7 +115,8 @@ def analysis_page(client: GatewayClient, page: str) -> None:
             key="prompt-kind",
         )
     if kind == "email":
-        st.caption("Локальная проверка отправителя, фишинга, URL и инструкций из письма.")
+        if mode != "Local Qwen":
+            st.caption("Локальная проверка отправителя, фишинга, URL и инструкций из письма.")
         example_picker(page, kind, EMAILS)
     else:
         example_picker(page, "text", PROMPTS)
@@ -141,16 +144,25 @@ def analysis_page(client: GatewayClient, page: str) -> None:
                 if kind == "email"
                 else TextSource(kind=kind, text=text)
             )
-            st.session_state[f"{page}-result"] = (kind, client.analyze(AgentRequest(source=source)))
+            with st.spinner("Анализ…"):
+                result = (
+                    client.analyze(AgentRequest(source=source))
+                    if mode == "Rules"
+                    else analyze_local(source, mode)
+                )
+            st.session_state[f"{page}-result"] = (kind, result, mode)
         except ValidationError:
             st.error("Заполните все поля видимым текстом в пределах указанного лимита.")
         except DashboardError as error:
             st.error(str(error))
     cached = st.session_state.get(f"{page}-result")
-    if cached is not None and cached[0] == kind:
+    if cached is not None and cached[0] == kind and cached[2] == mode:
         st.divider()
         st.caption("Последний выполненный анализ")
-        render_analysis(cached[1], key=page)
+        if mode == "Rules":
+            render_analysis(cached[1], key=page)
+        else:
+            render_local(*cached[1])
 
 
 def session_executor() -> MockExecutor:

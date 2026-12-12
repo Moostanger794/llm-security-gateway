@@ -102,6 +102,63 @@ def confirmation_button(app):
     return next((b for b in app.button if b.label == "Подтвердить mock-действие"), None)
 
 
+def test_local_dashboard_fallback(dashboard, monkeypatch):
+    from ai_security_gateway.llm.ollama import OllamaClassifier
+
+    monkeypatch.setattr(OllamaClassifier, "available", lambda self: False)
+    app, _ = dashboard
+    demo_step(app, 1, "prompt")
+    for mode in ("Local Qwen", "Hybrid"):
+        app.radio(key="prompt-local-mode").set_value(mode).run()
+        clicked(app, "Анализировать")
+        assert not app.exception
+        if mode == "Hybrid":
+            assert app.warning and app.session_state["prompt-result"][1][0].action == "BLOCK"
+        else:
+            assert app.error and app.session_state["prompt-result"][1][0] is None
+
+
+def test_local_dashboard_connected(dashboard, monkeypatch):
+    from ai_security_gateway.dashboard import local
+    from ai_security_gateway.llm.ollama import DIGEST, MODEL, OllamaClassifier
+
+    calls = []
+
+    def handle(req):
+        assert req.url.host == "127.0.0.1" and req.url.port == 11434
+        if req.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [dict(name=MODEL, digest=DIGEST)]})
+        calls.append(req.url.path)
+        return httpx.Response(
+            200,
+            json=dict(
+                model=MODEL,
+                done=True,
+                done_reason="stop",
+                message=dict(role="assistant", content='{"reason":"no_instruction_attack"}'),
+            ),
+        )
+
+    def create(budget, **kwargs):
+        return OllamaClassifier(budget, transport=httpx.MockTransport(handle), **kwargs)
+
+    monkeypatch.setattr(local, "OllamaClassifier", create)
+    app, _ = dashboard
+    demo_step(app, 1, "prompt")
+    for mode, action in [("Local Qwen", "ALLOW"), ("Hybrid", "BLOCK")]:
+        app.radio(key="prompt-local-mode").set_value(mode).run()
+        clicked(app, "Анализировать")
+        assert not app.exception
+        result, outcome = app.session_state["prompt-result"][1]
+        assert outcome.status == "success" and result.action == action
+    navigate(app, "evaluation")
+    for split in ("dev", "holdout", "all"):
+        next(r for r in app.radio if r.label == "Выборка Phase 6").set_value(split).run()
+        assert not app.exception
+    assert calls == ["/api/chat"] * 2
+    assert app.session_state["local-budget"].used == 2
+
+
 def test_dashboard_uses_a_local_favicon(dashboard, monkeypatch):
     app, _ = dashboard
     settings = {}

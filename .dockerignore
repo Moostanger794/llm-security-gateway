@@ -14,5 +14,6 @@
 !datasets/indirect_injection/BIPIA-LICENSE.txt
 !datasets/red_team/v1.jsonl
 !docs/kp2/evidence/legacy-rules.json
+!docs/local_llm_results.json
 !docs/kp2/evidence/injection-rules.json
 !scripts/smoke_compose.py

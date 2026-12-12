@@ -31,6 +31,7 @@ from ai_security_gateway.llm import (
     build_classifier,
     to_findings,
 )
+from ai_security_gateway.llm.ollama import VERSION, OllamaClassifier
 from ai_security_gateway.models.security import SecurityResult
 from ai_security_gateway.orchestration import SecurityOrchestrator
 
@@ -114,7 +115,8 @@ def run_comparison(
         raise EvaluationError("Unsupported split")
     if mode != "rules" and classifier is None:
         raise EvaluationError("Non-rules comparison requires an explicitly supplied classifier")
-    network_provider = (
+    local = mode != "rules" and isinstance(classifier, OllamaClassifier)
+    network_provider = local or (
         mode != "rules" and isinstance(classifier, OpenAIClassifier) and classifier.uses_network
     )
     if network_provider and (
@@ -231,7 +233,9 @@ def run_comparison(
         "code": code_state(),
         "dataset_revision": dataset.revision,
         "datasets": list(dataset.sources),
-        "execution": "live_manual"
+        "execution": "local_ollama"
+        if local
+        else "live_manual"
         if network_provider
         else ("offline_rules" if mode == "rules" else "offline_test"),
         "quality_claim": (
@@ -248,7 +252,7 @@ def run_comparison(
             "live_requested": live,
             "split": split,
             "sample_ids": [record.id for record in selected],
-            "classifier_prompt_version": CLASSIFIER_PROMPT_VERSION,
+            "classifier_prompt_version": VERSION if local else CLASSIFIER_PROMPT_VERSION,
             "policy_version": POLICY_VERSION,
             "model_ids": sorted({call["model"] for call in calls if call["model"]}),
             "limits": limits or {},
