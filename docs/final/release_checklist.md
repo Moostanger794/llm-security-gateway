@@ -1,6 +1,6 @@
 # Чек-лист v1.0.0
 
-## Проверено локально
+## Историческая проверка Phase 10
 
 - [x] База `main` синхронизирована, Phase 9 слита в `43873b4`.
 - [x] Исходный запуск — 714 тестов, Ruff и pip check без ошибок.
@@ -50,6 +50,7 @@ $py = '.\.venv\Scripts\python.exe'
 & $py scripts/demo_agents.py
 & $py scripts/demo_red_team.py
 & $py scripts/final_evaluation.py
+& $py scripts/phase12_stats.py
 docker compose config --quiet
 docker compose up --build --wait --wait-timeout 120
 docker compose exec -T dashboard python scripts/smoke_compose.py

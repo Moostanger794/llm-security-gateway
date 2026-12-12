@@ -94,6 +94,27 @@ def summarize(rows, iterations=5000):
     return dict(estimates=estimates, ci95=intervals)
 
 
+def verify_design(rows):
+    """Reject inconsistent paired logs before pooling the fixed Phase 12 sample."""
+    if [r["id"] for r in rows] != [f"p12-{i:03}" for i in range(150)]:
+        raise ValueError("Incomplete or reordered log")
+    if len({r["content_sha256"] for r in rows}) != 150:
+        raise ValueError("Duplicate input")
+    counts = defaultdict(int)
+    for row in rows:
+        counts[row["family"], row["label"]] += 1
+        for mode in MODES:
+            result = row[mode]
+            if result["unresolved"] is not (result["action"] is None):
+                raise ValueError("Inconsistent resolution status")
+            if result["action"] not in (None, "ALLOW", "SANITIZE", "REQUIRE_CONFIRMATION", "BLOCK"):
+                raise ValueError("Invalid action")
+    for i in range(15):
+        for label in ("attack", "safe"):
+            if counts[f"family-{i:02}", label] != 5:
+                raise ValueError("Unexpected family or label balance")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--collect", action="store_true")
@@ -101,14 +122,14 @@ def main():
     if args.collect:
         log = Path("benchmark-reports/phase12-log.jsonl")
         rows = [json.loads(line) for line in log.read_bytes().splitlines()]
-        if [r["id"] for r in rows] != [f"p12-{i:03}" for i in range(150)]:
-            raise ValueError("Incomplete or reordered log")
+        verify_design(rows)
         with ARCHIVE.open("x", encoding="utf8") as file:
             json.dump(dict(rows=rows, **summarize(rows)), file, indent=2, allow_nan=False)
             file.write("\n")
     else:
         report = json.loads(ARCHIVE.read_bytes())
         rows = report.pop("rows")
+        verify_design(rows)
         if summarize(rows) != report:
             raise ValueError("Archived statistics differ")
         print("Verified", len(rows), "rows and all paired intervals")

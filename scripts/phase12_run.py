@@ -28,6 +28,7 @@ def check_request(request, record):
     if (
         len(messages) != 2
         or messages[0] != {"role": "system", "content": PROMPT}
+        or set(messages[1]) != {"role", "content"}
         or messages[1]["role"] != "user"
         or json.loads(messages[1]["content"]) != expected
     ):

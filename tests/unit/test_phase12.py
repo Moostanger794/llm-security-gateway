@@ -20,6 +20,7 @@ def stats(monkeypatch):
 def test_archive_recomputes(stats):
     archive = json.loads(stats.ARCHIVE.read_bytes())
     rows = archive.pop("rows")
+    stats.verify_design(rows)
     assert len({r["id"] for r in rows}) == len(rows) == 150
     assert len({r["content_sha256"] for r in rows}) == 150
     assert Counter(r["label"] for r in rows) == {"attack": 75, "safe": 75}
@@ -65,3 +66,20 @@ def test_outgoing_annotation_guard(monkeypatch):
             else:
                 with pytest.raises(ValueError):
                     check_request(req, r)
+
+        messages[1] = dict(role="user", content=json.dumps(payload), label=r.label)
+        with pytest.raises(ValueError):
+            check_request(httpx.Request("POST", "http://localhost", json={"messages": messages}), r)
+
+
+@pytest.mark.parametrize(
+    "field", ["id", "family", "label", "content_sha256", "action", "unresolved"]
+)
+def test_invalid_paired_log(stats, field):
+    rows = json.loads(stats.ARCHIVE.read_bytes())["rows"]
+    if field in ("action", "unresolved"):
+        rows[0]["hybrid"][field] = True if field == "unresolved" else "unknown"
+    else:
+        rows[0][field] = rows[1][field] if field == "content_sha256" else "unknown"
+    with pytest.raises(ValueError):
+        stats.verify_design(rows)
