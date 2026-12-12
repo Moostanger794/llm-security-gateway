@@ -123,6 +123,8 @@ ENABLE_LLM_ANALYSIS=false ALLOW_EXTERNAL_LLM=false \
 
 ## Интерфейс и демонстрация
 
+**Phase 12 · [проверка переносимости](docs/independent_benchmark.md).** В «Оценке качества» есть отдельная таблица для 150 новых примеров. Офлайн-пересчёт — `python scripts/phase12_stats.py`.
+
 **Phase 11 · исследование.** При запуске на хосте выберите Rules, Local Qwen
 или Hybrid на странице анализа. По умолчанию действует Rules. В «Оценке качества»
 есть архив и график для каждой части Phase 6, в том числе в Compose.

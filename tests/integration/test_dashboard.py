@@ -152,6 +152,7 @@ def test_local_dashboard_connected(dashboard, monkeypatch):
         result, outcome = app.session_state["prompt-result"][1]
         assert outcome.status == "success" and result.action == action
     navigate(app, "evaluation")
+    assert any(item.value.startswith("Phase 12") for item in app.subheader)
     for split in ("dev", "holdout", "all"):
         next(r for r in app.radio if r.label == "Выборка Phase 6").set_value(split).run()
         assert not app.exception
